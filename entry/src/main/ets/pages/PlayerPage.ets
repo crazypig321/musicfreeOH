@@ -1153,10 +1153,14 @@ export struct PlayerPage {
       // 封面 | 歌词 分段切换（宽屏分栏下歌词常驻，隐藏切换）
       if (showToggle) {
         Stack({ alignContent: Alignment.Start }){
-          Row().width('161px').height(26).borderRadius(13)
+          Row()
+            .width('50%')
+            .height(26)
+            .borderRadius(13)
             .backgroundColor($r('sys.color.background_secondary'))
             .opacity(0.7)
-            .offset({x: this.showLyric ? '168px' : 0})
+            // 位移必须用绝对值：'50%' 与 0 之间无法插值，animateTo 会瞬移；49 = 滑轨内宽 98 的一半
+            .offset({ x: this.showLyric ? 49 : 0 })
 
           Row({ space: 2 }) {
             ForEach(['封面', '歌词'],(v: ResourceStr, i: number)=>{
@@ -1165,7 +1169,7 @@ export struct PlayerPage {
                 .fontWeight(this.currIndex === i ? FontWeight.Bold : FontWeight.Normal)
                 .fontColor(this.currIndex === i  ? appState.accentColor : $r('sys.color.font_tertiary'))
                 .height(26)
-                .padding({ left: 12, right: 12 })
+                .layoutWeight(1)
                 .textAlign(TextAlign.Center)
                 .onClick(() => {
                   this.currIndex = i
@@ -1173,7 +1177,9 @@ export struct PlayerPage {
                 })
             })
           }
+          .width('100%')
         }
+        .width(104)
         .height(30)
         .borderRadius(15)
         .backgroundColor($r('sys.color.comp_background_tertiary'))

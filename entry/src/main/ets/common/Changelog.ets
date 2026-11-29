@@ -11,6 +11,12 @@ export class ChangelogEntry {
 
 function buildChangelogs(): Array<ChangelogEntry> {
   const list: Array<ChangelogEntry> = [];
+  const v319: ChangelogEntry = new ChangelogEntry();
+  v319.version = '3.1.9';
+  v319.date = '2026-11-29';
+  v319.markdown = '- 修复播放页顶部「封面/歌词」分段滑块在宽屏设备（平板竖屏、2in1 等低像素密度设备）上选中态滑块超出组件宽度的问题：滑块尺寸与位移由固定物理像素改为 vp 布局，随屏幕密度自适应，各设备下均不溢出\n';
+  list.push(v319);
+
   const v318: ChangelogEntry = new ChangelogEntry();
   v318.version = '3.1.8';
   v318.date = '2026-11-26';
