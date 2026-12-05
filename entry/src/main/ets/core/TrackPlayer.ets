@@ -122,6 +122,10 @@ export class TrackPlayer {
   private continuationPlaying: boolean = false;
   /** 冷启动恢复链（setupTrackPlayer 内拉源/seek/续播完成才算落定） */
   private restoreChain: Promise<void> = Promise.resolve();
+  /** 播放代数：每次发起播放/切歌/换源/清队列时递增，跨 await 的异步链路凭代数丢弃过期请求 */
+  private playRevision: number = 0;
+  /** 音源加载串行链：所有引擎加载排队执行，防止两条 load 并发在同一 AVPlayer 上互相 reset */
+  private sourceLoadChain: Promise<void> = Promise.resolve();
 
   constructor() {
   }
@@ -204,6 +208,8 @@ export class TrackPlayer {
       const plugin = pluginManager.getByMedia(track);
       if (plugin !== null) {
         const quality = PersistStatus.getQuality();
+        // 恢复期播放代数：恢复加载期间用户播放了其他歌曲时，凭代数跳过恢复加载
+        const revision = ++this.playRevision;
         this.restoreChain = plugin.methods.getMediaSource(track, quality)
           .then((newSource: MediaSource | null) => {
             if (newSource !== null && newSource.url.length > 0) {
@@ -214,8 +220,12 @@ export class TrackPlayer {
               // 必须返回内层链：恢复链要等引擎加载/seek/续播全部完成才算落定，
               // 否则 awaitRestore 的调用方（外部打开播放、桌面卡片控制）会在旧曲
               // 加载中途就操作引擎，两条 load 并发在同一 AVPlayer 上互相 reset
-              return this.setTrackSource(merged, false).then((): Promise<void> => {
+              return this.setTrackSource(merged, false, revision).then((): Promise<void> => {
                 this.initRestoring = false;
+                // 恢复期间用户已播放其他歌曲：不再 seek/自动续播（由用户请求接管）
+                if (revision !== this.playRevision) {
+                  return Promise.resolve();
+                }
                 if (progress > 0) {
                   this.seekTo(progress);
                 }
@@ -261,6 +271,11 @@ export class TrackPlayer {
         Log.error('播放出错', message);
         if (this.initRestoring) {
           this.initRestoring = false;
+          return;
+        }
+        // 切歌拉源中：旧源报错（连接被重置/缓存失效等）不应触发跳曲，
+        // 新源自身的加载失败会经 load 异常走 play 的失败处理
+        if (this.sourceLoadingInternal) {
           return;
         }
         this.handlePlayFail().catch(() => {
@@ -513,6 +528,9 @@ export class TrackPlayer {
   // ---------------- 播放逻辑 ----------------
 
   async play(musicItem?: MusicItem | null, forcePlay?: boolean): Promise<void> {
+    // 播放代数：本函数跨多个 await，快速切歌时旧请求凭代数整体作废，
+    // 防止旧请求的引擎加载/状态写入覆盖新请求（错曲根因）
+    const revision = ++this.playRevision;
     try {
       if (musicItem === undefined || musicItem === null) {
         musicItem = this.currentMusicItem;
@@ -540,7 +558,7 @@ export class TrackPlayer {
           // 2.1 当前已有源
           const state = playerEngine.state;
           if (state === PlayState.Stopped || state === PlayState.Error) {
-            await this.setTrackSource(this.loadedMusic, true);
+            await this.setTrackSource(this.loadedMusic, true, revision);
           } else {
             if (forcePlay === true) {
               this.seekTo(0);
@@ -700,7 +718,7 @@ export class TrackPlayer {
       // 9. 设置音源；引擎加载失败可能是缓存的 URL 已过期（含预拉源场景），
       //    清空源缓存（保留歌词缓存）后在线重拉一次，仍失败才走原有跳过逻辑
       try {
-        await this.setTrackSource(track);
+        await this.setTrackSource(track, true, revision);
       } catch (loadErr) {
         // arkts-limited-throw：rethrow 须为 Error 类型
         const loadError = loadErr instanceof Error ? loadErr : new Error('引擎加载音源失败');
@@ -720,7 +738,7 @@ export class TrackPlayer {
           throw loadError;
         }
         const freshTrack = this.mergeTrackSource(musicItem, freshSource);
-        await this.setTrackSource(freshTrack);
+        await this.setTrackSource(freshTrack, true, revision);
       }
 
       // 9. 获取补充信息
@@ -744,6 +762,10 @@ export class TrackPlayer {
       // 11. 预拉下一曲音源（后台静默，命中缓存后切歌秒切）
       this.schedulePrefetchNextSource();
     } catch (e) {
+      // 已发起更新的播放请求：旧请求的失败不影响新请求的转圈/跳曲
+      if (revision !== this.playRevision) {
+        return;
+      }
       // 拉源失败：结束转圈（handlePlayFail 跳下一首时会重新置 true）
       this.setSourceLoadingInternal(false);
       const message = e instanceof Error ? e.message : '';
@@ -783,8 +805,11 @@ export class TrackPlayer {
 
   /** 清空播放队列 */
   async clearPlayList(): Promise<void> {
+    // 队列已清空：递增代数作废在途/排队中的切歌加载，并结束转圈
+    ++this.playRevision;
     this.setPlayList([]);
     this.setCurrentMusic(null);
+    this.setSourceLoadingInternal(false);
     await playerEngine.stop();
     this.loadedMusic = null;
     PersistStatus.setMusicItem(null);
@@ -870,6 +895,8 @@ export class TrackPlayer {
       // 3. 拉源（复用启动恢复链逻辑：不自动播，先 seek 再播）；
       // 拉源失败（无窗口后台/网络异常）不中断：落到接续数据携带的 url 兜底
       this.initRestoring = true;
+      // 接续也是一次播放请求：接续恢复期间用户播放其他歌曲时，凭代数跳过接续加载
+      const revision = ++this.playRevision;
       const plugin = pluginManager.getByMedia(current);
       let newSource: MediaSource | null = null;
       if (plugin !== null) {
@@ -887,8 +914,12 @@ export class TrackPlayer {
         current.url = newSource.url;
       }
       const merged = newSource !== null ? this.mergeTrackSource(current, newSource) : current;
-      await this.setTrackSource(merged, false);
+      await this.setTrackSource(merged, false, revision);
       this.initRestoring = false;
+      // 加载期间已切到其他歌曲：不再 seek/续播（由用户请求接管）
+      if (revision !== this.playRevision) {
+        return;
+      }
       if (progress > 0) {
         this.seekTo(progress);
       }
@@ -909,6 +940,9 @@ export class TrackPlayer {
     if (musicItem === null) {
       return false;
     }
+    const prevQuality = this.qualityValue;
+    // 切音质也是一次播放请求：凭代数作废过期请求
+    const revision = ++this.playRevision;
     try {
       const progress = playerEngine.position;
       const plugin = pluginManager.getByMedia(musicItem);
@@ -921,12 +955,21 @@ export class TrackPlayer {
       if (this.isCurrentMusic(musicItem)) {
         const playingState = playerEngine.state;
         const merged = this.mergeTrackSource(musicItem, newSource);
-        await this.setTrackSource(merged, !TrackPlayer.musicIsPaused(playingState));
-        this.seekTo(progress);
+        // 先更新音质再加载：缓存键按新音质生成，
+        // 防止新音质音频落到旧音质缓存键（音质串台 + 误删旧音质缓存）
         this.setQualityInternal(newQuality);
+        await this.setTrackSource(merged, !TrackPlayer.musicIsPaused(playingState), revision);
+        if (revision === this.playRevision) {
+          this.seekTo(progress);
+        }
       }
       return true;
     } catch (e) {
+      // 加载失败回退音质标记，保持 UI 与实际播放一致；
+      // 已切歌（代数已变）则不动，音质由新请求自行设置
+      if (revision === this.playRevision && this.qualityValue === newQuality) {
+        this.setQualityInternal(prevQuality);
+      }
       return false;
     }
   }
@@ -1085,6 +1128,8 @@ export class TrackPlayer {
   }
 
   async reset(): Promise<void> {
+    // 递增代数作废在途/排队中的切歌加载
+    ++this.playRevision;
     await playerEngine.stop();
     this.loadedMusic = null;
   }
@@ -1198,23 +1243,45 @@ export class TrackPlayer {
     return item.platform + '@' + item.id + '@' + quality;
   }
 
-  /** 设置音源 */
-  private async setTrackSource(track: MusicItem, autoPlay: boolean = true): Promise<void> {
+  /**
+   * 设置音源（串行链 + 代数校验）
+   * - 所有引擎加载经 sourceLoadChain 排队执行，防止两条 load 并发
+   *   在同一 AVPlayer 上互相 reset（错曲根因之一）
+   * - 排队/加载期间播放代数已变（更新的播放请求）则跳过本次加载及
+   *   状态写入，防止旧源覆盖新源（错曲根因之二）
+   */
+  private setTrackSource(track: MusicItem, autoPlay: boolean = true, revision?: number): Promise<void> {
     const headers = TrackPlayer.collectHeaders(track);
-    this.loadedMusic = track.clone();
-    // 缓存键含音质：同一首歌不同音质各存一份，防止串台；id 为空传 undefined 回退 URL 键
-    await playerEngine.load(track.url, headers, TrackPlayer.buildCacheMediaId(track, this.qualityValue));
-    PersistStatus.setMusicItem(track);
-    PersistStatus.setProgress(0);
-    // 实际播放地址已切换：通知 UI 更新音频格式等信息
-    const ev = new TrackSourceLoadedEvent();
-    ev.url = track.url;
-    this.ee.emit('source-loaded', ev);
-    if (autoPlay) {
-      await playerEngine.play();
-    }
-    // 音源已就绪（含自动起播）：结束播放键转圈
-    this.setSourceLoadingInternal(false);
+    const job = async (): Promise<void> => {
+      // 排队期间已发起更新的播放请求：跳过旧加载
+      if (revision !== undefined && revision !== this.playRevision) {
+        return;
+      }
+      this.loadedMusic = track.clone();
+      // 缓存键含音质：同一首歌不同音质各存一份，防止串台；id 为空传 undefined 回退 URL 键
+      await playerEngine.load(track.url, headers, TrackPlayer.buildCacheMediaId(track, this.qualityValue));
+      // 加载期间已切到其他歌曲：不再写持久化状态/发事件（引擎由新请求的加载接管）
+      if (revision !== undefined && revision !== this.playRevision) {
+        return;
+      }
+      PersistStatus.setMusicItem(track);
+      PersistStatus.setProgress(0);
+      // 实际播放地址已切换：通知 UI 更新音频格式等信息
+      const ev = new TrackSourceLoadedEvent();
+      ev.url = track.url;
+      this.ee.emit('source-loaded', ev);
+      if (autoPlay) {
+        await playerEngine.play();
+      }
+      // 音源已就绪（含自动起播）：结束播放键转圈
+      this.setSourceLoadingInternal(false);
+    };
+    // 串行链：加载失败错误抛回给调用方（play 的重拉/跳曲逻辑），
+    // 链本身吞掉错误持续可用，后续加载不受影响
+    const next = this.sourceLoadChain.then(job, job);
+    this.sourceLoadChain = next.catch((): void => {
+    });
+    return next;
   }
 
   private setPlayList(newPlayList: Array<MusicItem>, persist: boolean = true): void {

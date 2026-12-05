@@ -408,9 +408,20 @@ export class AudioCacheProxy {
       }
     }
 
+    // 等待元数据期间下载可能已完成（.tmp 已原子改名为 .media）：转走缓存路径
+    if (FileUtils.exists(mediaPath)) {
+      await this.serveFromCache(client, mediaPath, entry, req);
+      return;
+    }
+
     const currentSize = FileUtils.exists(tmpPath) ? FileUtils.fileSize(tmpPath) : 0;
     const end = Math.min(available, currentSize) - 1;
     if (end < rangeStart) {
+      // .tmp 恰好在检查与打开之间被改名：再探完成文件，命中则转缓存路径
+      if (FileUtils.exists(mediaPath)) {
+        await this.serveFromCache(client, mediaPath, entry, req);
+        return;
+      }
       await this.sendSimpleResponse(client, 504, 'Gateway Timeout', 0);
       return;
     }
@@ -434,7 +445,7 @@ export class AudioCacheProxy {
     if (req.method === 'HEAD') {
       return;
     }
-    await this.sendFileRange(client, tmpPath, rangeStart, contentLength);
+    await this.sendFileRange(client, tmpPath, rangeStart, contentLength, mediaPath);
   }
 
   /**
@@ -909,16 +920,32 @@ export class AudioCacheProxy {
     await this.sendString(client, header);
   }
 
-  /** 分块读取文件区间并发送（避免大 Range 一次性占内存） */
+  /**
+   * 分块读取文件区间并发送（避免大 Range 一次性占内存）
+   * @param fallbackPath 打开源文件时其已被原子改名（下载完成 .tmp → .media）的回退路径
+   */
   private async sendFileRange(
     client: socket.TCPSocketConnection,
     filePath: string,
     start: number,
-    length: number
+    length: number,
+    fallbackPath?: string
   ): Promise<void> {
     let file: fs.File | null = null;
     try {
-      file = fs.openSync(filePath, fs.OpenMode.READ_ONLY);
+      try {
+        file = fs.openSync(filePath, fs.OpenMode.READ_ONLY);
+      } catch (e) {
+        // 下载完成竞态：头已发出但 .tmp 已改名为 .media（issue 日志
+        // 「下载完成」后紧跟「发送文件数据失败: No such file or directory」的根因），
+        // 转从完成文件同偏移继续发送，避免回包被截断触发播放错误
+        const openErr = e as BusinessError;
+        if (fallbackPath === undefined || !FileUtils.exists(fallbackPath)) {
+          throw new Error(openErr.message);
+        }
+        file = fs.openSync(fallbackPath, fs.OpenMode.READ_ONLY);
+        hilog.info(DOMAIN, TAG, '发送时源文件已改名，转从完成文件继续: %{public}s', filePath);
+      }
       let remaining = length;
       let offset = start;
       const chunkSize = AudioCacheProxy.SEND_CHUNK_SIZE;

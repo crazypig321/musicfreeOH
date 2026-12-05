@@ -11,6 +11,16 @@ export class ChangelogEntry {
 
 function buildChangelogs(): Array<ChangelogEntry> {
   const list: Array<ChangelogEntry> = [];
+  const v320: ChangelogEntry = new ChangelogEntry();
+  v320.version = '3.2.0';
+  v320.date = '2026-12-05';
+  v320.markdown = '- 修复快速切歌 / 连续换源时偶发「界面显示歌曲 B、实际播放歌曲 A」错曲的问题：所有引擎加载改为串行链排队执行，并引入播放代数机制，快速切歌、换源、切音质、清空队列时自动作废过期的加载请求与状态写入，旧请求不再覆盖新请求\n' +
+    '- 修复切换音质后新音质音频被记录到旧音质缓存键的问题：音质标记先于引擎加载更新，缓存键按新音质生成，不再音质串台 / 误删旧音质缓存；加载失败时自动回退音质标记\n' +
+    '- 修复缓存代理在下载完成的瞬间发送缓存数据偶发失败导致播放中断跳曲的问题（日志表现为「下载完成」后紧跟「发送文件数据失败: No such file or directory」）：发送时源文件已改名则自动转从完成文件继续发送\n' +
+    '- 修复切歌拉源期间旧音源报错误触发「播放失败自动跳曲」的问题：拉源期间旧源错误被忽略，新源加载失败仍按原逻辑处理\n' +
+    '- 修复清空播放队列 / 停止播放时排队中的切歌加载仍会继续加载并出声的问题';
+  list.push(v320);
+
   const v319: ChangelogEntry = new ChangelogEntry();
   v319.version = '3.1.9';
   v319.date = '2026-11-29';
@@ -20,7 +30,7 @@ function buildChangelogs(): Array<ChangelogEntry> {
   const v318: ChangelogEntry = new ChangelogEntry();
   v318.version = '3.1.8';
   v318.date = '2026-11-26';
-  v318.markdown = '- 修复pxv等设备tabbar超过屏幕显示宽度的问题\n' +
+  v318.markdown = '- 修复pxv等设备tabbar超过屏幕显示宽度的问题\n';
   list.push(v318);
 
   const v317: ChangelogEntry = new ChangelogEntry();
