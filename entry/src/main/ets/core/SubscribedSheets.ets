@@ -1,6 +1,7 @@
 import { KVStore } from '../infra/KVStore';
 import { JsonUtil, JsonRecord } from '../utils/JsonUtil';
 import { EventEmitter, EventListenerFn } from '../common/EventBus';
+import { ResumeMode } from '../common/Consts';
 import { SheetItem, AlbumItem, ArtistItem, SheetInfoResult, AlbumInfoResult, TopListInfoResult } from '../common/model/SheetTypes';
 import { Plugin } from '../plugin/Plugin';
 import { pluginManager } from '../plugin/PluginManager';
@@ -17,7 +18,7 @@ export class SubscribedMediaType {
 export class SubscribedSheetsUpdatedEvent {
 }
 
-/** 订阅记录（快照 + 更新标记，存于 KV 存储 'storage'，自动随备份） */
+/** 订阅记录（快照 + 更新标记，存于 KV 存储 'storage'，经 exportData/importData 随备份导出恢复） */
 export class SubscribedSheetRecord {
   /** 来源插件名 */
   platform: string = '';
@@ -266,6 +267,56 @@ export class SubscribedSheets {
     }
     const record = this.records.splice(from, 1)[0];
     this.records.splice(toIndex, 0, record);
+    this.save();
+    this.notify();
+  }
+
+  /** 备份导出：全部订阅记录（含快照与排序） */
+  exportData(): Array<JsonRecord> {
+    this.ensureLoaded();
+    const out: Array<JsonRecord> = [];
+    for (const r of this.records) {
+      out.push(r.toRecord());
+    }
+    return out;
+  }
+
+  /**
+   * 从备份恢复：Append 按 platform+id 合并去重（保留本地记录与顺序，新订阅追加到末尾）；
+   * Overwrite / OverwriteDefault 以备份内容整体替换；空备份跳过不清空本地数据
+   */
+  importData(arr: Array<JsonRecord>, resumeMode: ResumeMode): void {
+    this.ensureLoaded();
+    const incoming: Array<SubscribedSheetRecord> = [];
+    for (const rec of arr) {
+      const r = SubscribedSheetRecord.fromRecord(rec);
+      if (r.platform.length > 0 && r.id.length > 0) {
+        incoming.push(r);
+      }
+    }
+    if (incoming.length === 0) {
+      return;
+    }
+    if (resumeMode === ResumeMode.Overwrite || resumeMode === ResumeMode.OverwriteDefault) {
+      this.records = incoming;
+    } else {
+      const seen: Set<string> = new Set<string>();
+      for (const record of this.records) {
+        seen.add(record.platform + '_' + record.id);
+      }
+      let added = false;
+      for (const r of incoming) {
+        const key = r.platform + '_' + r.id;
+        if (!seen.has(key)) {
+          seen.add(key);
+          this.records.push(r);
+          added = true;
+        }
+      }
+      if (!added) {
+        return;
+      }
+    }
     this.save();
     this.notify();
   }

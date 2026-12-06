@@ -11,11 +11,13 @@ import { LegacyBackup } from './LegacyBackup';
 import { PathConst } from '../common/PathConst';
 import { FileUtils } from '../utils/FileUtils';
 import { Log } from '../utils/Log';
+import { subscribedSheets } from './SubscribedSheets';
 
 /**
  * 备份与恢复（移植自 core/backup.ts）
- * 结果：一份大的 json 文件 { musicSheets: [], plugins: [], appConfig: {}, subscriptions: {}, pluginFiles: {} }
+ * 结果：一份大的 json 文件 { musicSheets: [], plugins: [], appConfig: {}, subscriptions: {}, subscribedSheets: [], pluginFiles: {} }
  * - plugins：全部插件（含禁用）的 {srcUrl, version}
+ * - subscribedSheets：订阅歌单记录（歌单/榜单/专辑/歌手订阅，含快照与排序）
  * - pluginFiles：无 srcUrl 插件（本地导入）的源码内嵌（文件名 -> 源码），恢复时重新安装
  * - pluginUserVariables：插件配置变量（插件名 -> 键值，含账号等敏感信息，仅开启「同时备份插件配置数据」时导出）
  * - resume 自动识别原版 MusicFree 备份（format=musicfree-backup）并转换
@@ -45,6 +47,7 @@ export class Backup {
       'plugins': pluginRecs,
       'appConfig': appConfig.exportSettings(),
       'subscriptions': Subscriptions.exportData(),
+      'subscribedSheets': subscribedSheets.exportData(),
     };
     const pluginFiles = Backup.collectLocalPluginFiles(plugins);
     if (pluginFiles !== null) {
@@ -210,6 +213,19 @@ export class Backup {
     const subsRec = JsonUtil.objToRecord(obj['subscriptions']);
     if (subsRec !== null) {
       Subscriptions.importData(subsRec);
+    }
+
+    // 订阅歌单（旧备份无此字段时跳过；Append 合并去重 / Overwrite 整体替换）
+    const subscribedArr = JsonUtil.recArray(obj, 'subscribedSheets');
+    if (subscribedArr !== null) {
+      const subscribedRecs: Array<JsonRecord> = [];
+      for (const o of subscribedArr) {
+        const rec = JsonUtil.objToRecord(o);
+        if (rec !== null) {
+          subscribedRecs.push(rec);
+        }
+      }
+      subscribedSheets.importData(subscribedRecs, resumeMode);
     }
 
     // 插件配置变量（发送方开启「同时备份插件配置数据」时存在；插件未安装也先写入，安装后即生效）
