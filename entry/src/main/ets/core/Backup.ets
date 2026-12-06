@@ -12,6 +12,7 @@ import { PathConst } from '../common/PathConst';
 import { FileUtils } from '../utils/FileUtils';
 import { Log } from '../utils/Log';
 import { subscribedSheets } from './SubscribedSheets';
+import { Bootstrap } from './Bootstrap';
 
 /**
  * 备份与恢复（移植自 core/backup.ts）
@@ -207,6 +208,9 @@ export class Backup {
         settings[key] = JsonUtil.recStr(settingsRec, key);
       }
       appConfig.importSettings(settings);
+      // 外观类设置仅写配置不生效，须重放到全局运行时状态（主题色/深浅模式/材质/排列等），
+      // 否则恢复后配置值已变而界面仍是旧色，重启才生效
+      Bootstrap.applyAppearance();
     }
 
     // 订阅源（旧备份无此字段时跳过；合并去重）

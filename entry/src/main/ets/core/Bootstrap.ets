@@ -115,8 +115,8 @@ export class Bootstrap {
     });
   }
 
-  /** 恢复外观相关设置到全局状态 */
-  private static applyAppearance(): void {
+  /** 恢复外观相关设置到全局状态（启动时与备份恢复导入设置后调用） */
+  static applyAppearance(): void {
     // 深浅模式
     try {
       const mode = appConfig.getAppearanceColorMode();
@@ -156,9 +156,8 @@ export class Bootstrap {
     appState.accentColor = themeColorOf(appConfig.getAppearanceThemeColor());
     // Tab 切换动画
     appState.tabSwitchAnim = appConfig.getTabSwitchAnim();
-    // 智感握姿订阅（先恢复开关状态，底部栏 handedness 适配据此渲染）
-    appState.smartReachEnabled = appConfig.getSmartReachEnabled();
-    SmartReach.setup();
+    // 智感握姿订阅（setEnabled 按新值启停：备份恢复从开切换到关时需退订）
+    SmartReach.setEnabled(appConfig.getSmartReachEnabled());
     // 车载模式手动开关（驾驶界面 = 手动开关 || 车机屏检测）
     appState.carModeManual = appConfig.getCarModeEnabled();
     appState.refreshCarMode();

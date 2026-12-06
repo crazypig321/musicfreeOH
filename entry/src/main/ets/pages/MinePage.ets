@@ -57,6 +57,9 @@ export struct MinePage {
   @Local searchInput: string = '';
   scroller: Scroller = new Scroller();
   historySource: MusicDataSource = new MusicDataSource();
+  /** 历史列表当前展示条数（响应式计数驱动「列表/占位」分支重估：
+   *  数据源为普通对象，if (source.totalCount()) 不被状态追踪，0→N 时分支不会翻转） */
+  @Local historyDisplayCount: number = 0;
   /** 听歌数据：累计播放次数 */
   @Local totalPlays: number = 0;
   /** 听歌数据：本周在听歌曲数 */
@@ -156,10 +159,12 @@ export struct MinePage {
     return hit;
   }
 
-  /** 按当前关键词重建历史列表数据源 */
+  /** 按当前关键词重建历史列表数据源（先更新展示计数，驱动列表/占位分支重估） */
   private rebuildHistorySource(): void {
+    const list = this.displayHistory();
+    this.historyDisplayCount = list.length;
     this.historySource.clear();
-    this.historySource.appendData(this.displayHistory());
+    this.historySource.appendData(list);
   }
 
   /** 刷新乐库统计（收藏/歌单/订阅歌单/插件/订阅源；进入本 tab 或挂载时调用） */
@@ -627,7 +632,7 @@ export struct MinePage {
           }
         }
         // 搜索中隐藏乐库/听歌数据卡，仅展示结果列表
-        if (this.searchKeyword.trim().length === 0 && this.historySource.totalCount() > 0) {
+        if (this.searchKeyword.trim().length === 0 && this.historyDisplayCount > 0) {
           ListItem() {
             this.LibraryCardBuilder()
           }
@@ -638,7 +643,7 @@ export struct MinePage {
           ListItem() {
             this.HistoryHeaderBuilder()
           }
-          if (this.historySource.totalCount() > 0) {
+          if (this.historyDisplayCount > 0) {
             LazyForEach(this.historySource, (item: MusicItem, _index: number) => {
               // HdsListItem 不支持通用属性，链式设置会破坏横滑手势，故不挂 transition
               HdsListItem({

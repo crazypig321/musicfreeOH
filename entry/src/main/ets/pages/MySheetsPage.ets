@@ -98,6 +98,11 @@ export struct MySheetsPage {
   private titleTabTimer: number = -1;
   /** 订阅歌单记录 */
   @Local subscribedItems: Array<SubscribedSheetRecord> = [];
+  /** 订阅列表当前展示条数（响应式计数驱动「列表/占位」分支重估：
+   *  数据源为普通对象，if (source.totalCount()) 不被状态追踪，0→N 时分支不会翻转，占位文案会一直挂着） */
+  @Local subscribedDisplayCount: number = 0;
+  /** 我的歌单列表当前展示条数（作用同上） */
+  @Local sheetDisplayCount: number = 0;
   /** 订阅同步进行中 */
   @Local syncing: boolean = false;
   /** 批量更新订阅进行中 */
@@ -184,14 +189,18 @@ export struct MySheetsPage {
     this.rebuildSubscribedSource();
   }
 
-  /** 按当前关键词重建订阅列表数据源 */
+  /** 按当前关键词重建订阅列表数据源（先更新展示计数，驱动列表/占位分支重估） */
   private rebuildSubscribedSource(): void {
-    this.subscribedSource.reload(this.displaySubscribed());
+    const list = this.displaySubscribed();
+    this.subscribedDisplayCount = list.length;
+    this.subscribedSource.reload(list);
   }
 
-  /** 按当前关键词重建我的歌单列表数据源 */
+  /** 按当前关键词重建我的歌单列表数据源（先更新展示计数，驱动列表/占位分支重估） */
   private rebuildSheetSource(): void {
-    this.sheetSource.reload(this.displayRows());
+    const list = this.displayRows();
+    this.sheetDisplayCount = list.length;
+    this.sheetSource.reload(list);
   }
 
   /** 同步订阅歌单（force=true 忽略节流强制刷新，完成后提示） */
@@ -1492,7 +1501,7 @@ export struct MySheetsPage {
         // 避免分支切换整体卸载重建 HdsListItem（customItemBuilder + 横滑手势跨帧初始化）导致列表闪烁；
         // HdsListItem 不支持通用属性，链式设置会破坏横滑手势，故不挂 transition）
         List({ scroller: this.sheetScroller, space: 16 }) {
-          if (this.sheetSource.totalCount() > 0) {
+          if (this.sheetDisplayCount > 0) {
             LazyForEach(this.sheetSource, (row: SheetRow, index: number) => {
               HdsListItem({
                 customItemBuilder: (): void => {
@@ -1524,7 +1533,7 @@ export struct MySheetsPage {
 
         // 订阅歌单列表（懒加载；常驻挂载，切 tab 仅切可见性，不卸载重建）
         List({ scroller: this.subscribedScroller, space: 16 }) {
-          if (this.subscribedSource.totalCount() > 0) {
+          if (this.subscribedDisplayCount > 0) {
             LazyForEach(this.subscribedSource, (rec: SubscribedSheetRecord, _index: number) => {
               HdsListItem({
                 customItemBuilder: (): void => {
