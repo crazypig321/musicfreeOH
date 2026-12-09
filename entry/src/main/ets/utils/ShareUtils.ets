@@ -14,11 +14,12 @@ import { musicSheet, SheetBackupEntry } from '../core/MusicSheet';
 /** 分享歌曲的结构化标记：标记后为 JSON（platform/id/title/artist），接收端据此直接播放 */
 export const MUSICFREE_SONG_MARK: string = '[MUSICFREE-SONG]';
 
-/** 自定义 UTD（应用安装即注册到系统）：华为分享跨设备规则为“有可打开应用直接打开”，实现一步直达 */
-export const SONG_UTD: string = 'com.crazypig321.musicfreeoh.song';
-export const SHEETS_UTD: string = 'com.crazypig321.musicfreeoh.sheets';
-export const PLUGIN_UTD: string = 'com.crazypig321.musicfreeoh.plugin';
-export const SUB_UTD: string = 'com.crazypig321.musicfreeoh.sub';
+/** 自定义 UTD（应用安装即注册到系统）：华为分享跨设备规则为“有可打开应用直接打开”，实现一步直达
+ * 前缀必须与当前 bundleName 一致（官方要求 TypeId = bundleName + 类型名；双包名切换见 AGENTS.md「包名切换（HiCar 双包名）」） */
+export const SONG_UTD: string = 'com.crazypig321.musicfreeoh.song'; // HiCar 版: com.dragon.read.next.song
+export const SHEETS_UTD: string = 'com.crazypig321.musicfreeoh.sheets'; // HiCar 版: com.dragon.read.next.sheets
+export const PLUGIN_UTD: string = 'com.crazypig321.musicfreeoh.plugin'; // HiCar 版: com.dragon.read.next.plugin
+export const SUB_UTD: string = 'com.crazypig321.musicfreeoh.sub'; // HiCar 版: com.dragon.read.next.sub
 
 /** 歌曲分享深链 scheme/host（module.json5 skills 注册；仿 FQHouse fqhouse://open?d=<JSON>）：接收端系统按 scheme 拉起应用直达播放，应用未运行也可冷启动 */
 export const SONG_LINK_SCHEME: string = 'musicfree';

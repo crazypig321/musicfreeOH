@@ -93,22 +93,22 @@
               },
               {
                 "scheme": "file",
-                "type": "com.crazypig321.musicfreeoh.song",
+                "type": "com.crazypig321.musicfreeoh.song", // HiCar 版: com.dragon.read.next.song
                 "linkFeature": "FileOpen"
               },
               {
                 "scheme": "file",
-                "type": "com.crazypig321.musicfreeoh.sheets",
+                "type": "com.crazypig321.musicfreeoh.sheets", // HiCar 版: com.dragon.read.next.sheets
                 "linkFeature": "FileOpen"
               },
               {
                 "scheme": "file",
-                "type": "com.crazypig321.musicfreeoh.plugin",
+                "type": "com.crazypig321.musicfreeoh.plugin", // HiCar 版: com.dragon.read.next.plugin
                 "linkFeature": "FileOpen"
               },
               {
                 "scheme": "file",
-                "type": "com.crazypig321.musicfreeoh.sub",
+                "type": "com.crazypig321.musicfreeoh.sub", // HiCar 版: com.dragon.read.next.sub
                 "linkFeature": "FileOpen"
               }
             ]
@@ -158,22 +158,22 @@
               },
               {
                 "scheme": "file",
-                "utd": "com.crazypig321.musicfreeoh.song",
+                "utd": "com.crazypig321.musicfreeoh.song", // HiCar 版: com.dragon.read.next.song
                 "maxFileSupported": 1
               },
               {
                 "scheme": "file",
-                "utd": "com.crazypig321.musicfreeoh.sheets",
+                "utd": "com.crazypig321.musicfreeoh.sheets", // HiCar 版: com.dragon.read.next.sheets
                 "maxFileSupported": 1
               },
               {
                 "scheme": "file",
-                "utd": "com.crazypig321.musicfreeoh.plugin",
+                "utd": "com.crazypig321.musicfreeoh.plugin", // HiCar 版: com.dragon.read.next.plugin
                 "maxFileSupported": 10
               },
               {
                 "scheme": "file",
-                "utd": "com.crazypig321.musicfreeoh.sub",
+                "utd": "com.crazypig321.musicfreeoh.sub", // HiCar 版: com.dragon.read.next.sub
                 "maxFileSupported": 10
               }
             ]

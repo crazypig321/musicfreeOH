@@ -1,56 +1,74 @@
 {
-  "app": {
-    "signingConfigs": [
+  app: {
+    signingConfigs: [
+      // 双包名签名配置（切换规则见 AGENTS.md「包名切换（HiCar 双包名）」）：
+      // 签名 profile 与 bundleName 一一绑定，切换包名时须同步切换 products[0].signingConfig
       {
-        "name": "default",
-        "type": "HarmonyOS",
-        "material": {
-          "certpath": "C:\\Users\\Administrator\\.ohos\\config\\default_MusicFreeOH_2q2TgEsyWcsNmbJqkEkTx4TPzntmUqChQfT5-BzMtb8=.cer",
-          "keyAlias": "debugKey",
-          "keyPassword": "0000001BBBFB286A26DB09108313AE194E8866AFDB616CDE1D9F79989E22A73A94EABAC7048FE808D1ACE4",
-          "profile": "C:\\Users\\Administrator\\.ohos\\config\\default_MusicFreeOH_2q2TgEsyWcsNmbJqkEkTx4TPzntmUqChQfT5-BzMtb8=.p7b",
-          "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\Administrator\\.ohos\\config\\default_MusicFreeOH_2q2TgEsyWcsNmbJqkEkTx4TPzntmUqChQfT5-BzMtb8=.p12",
-          "storePassword": "0000001B73146230D178684E9B32559281B38D3E439A124F1C316F902EAA6C797ABB6288F8FC4354891D11"
-        }
-      }
-    ],
-    "products": [
-      {
-        "name": "default",
-        "signingConfig": "default",
-        "targetSdkVersion": "26.0.0",
-        "compatibleSdkVersion": "6.1.0(23)",
-        "runtimeOS": "HarmonyOS",
-        "buildOption": {
-          "strictMode": {
-            "caseSensitiveCheck": true,
-            "useNormalizedOHMUrl": true
-          }
-        }
-      }
-    ],
-    "buildModeSet": [
-      {
-        "name": "debug"
+        // 原版包名 com.crazypig321.musicfreeoh 的调试签名
+        name: 'default',
+        type: 'HarmonyOS',
+        material: {
+          certpath: 'C:\\Users\\Administrator\\.ohos\\config\\default_musicfreeOH_-Q6rtVYDJRrL4TkUfwhRGspPWgqYADpmSqd-ycAn3ZY=.cer',
+          keyAlias: 'debugKey',
+          keyPassword: '0000001B0F3E3117109E3882354DF565CE019F0C9FAF479B17BB8B9B3372B99DEC54195E6601CC8742BBFB',
+          profile: 'C:\\Users\\Administrator\\.ohos\\config\\default_musicfreeOH_-Q6rtVYDJRrL4TkUfwhRGspPWgqYADpmSqd-ycAn3ZY=.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: 'C:\\Users\\Administrator\\.ohos\\config\\default_musicfreeOH_-Q6rtVYDJRrL4TkUfwhRGspPWgqYADpmSqd-ycAn3ZY=.p12',
+          storePassword: '0000001B9F904F33711B8F729073EDFF4393F257B5F6B81F722848EA9DB82D70FF9A130395D9840B0432EF',
+        },
       },
       {
-        "name": "release"
-      }
-    ]
+        // HiCar 版包名 com.dragon.read.next 的调试签名
+        name: 'hicar',
+        type: 'HarmonyOS',
+        material: {
+          certpath: 'C:\\Users\\Administrator\\.ohos\\config\\default_musicfreeOH_XYLRN15dF8Z2SyIWfA2NhivHZ0C7uCkyZAoqD9pj5Uw=.cer',
+          keyAlias: 'debugKey',
+          keyPassword: '0000001a57ccd9a0d3bc32a260a0bdbac35cfdd4a1f1c6659da00f0edc7f1e4c602bed4c5659696d635b',
+          profile: 'C:\\Users\\Administrator\\.ohos\\config\\default_musicfreeOH_XYLRN15dF8Z2SyIWfA2NhivHZ0C7uCkyZAoqD9pj5Uw=.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: 'C:\\Users\\Administrator\\.ohos\\config\\default_musicfreeOH_XYLRN15dF8Z2SyIWfA2NhivHZ0C7uCkyZAoqD9pj5Uw=.p12',
+          storePassword: '0000001a57ccd9a0d3bc32a260a0bdbac35cfdd4a1f1c6659da00f0edc7f1e4c602bed4c5659696d635b',
+        },
+      },
+    ],
+    products: [
+      {
+        name: 'default',
+        // 包名切换：HiCar 版（com.dragon.read.next）用 'hicar'，原版（com.crazypig321.musicfreeoh）用 'default'
+        signingConfig: 'default',
+        targetSdkVersion: '26.0.0',
+        compatibleSdkVersion: '6.1.0(23)',
+        runtimeOS: 'HarmonyOS',
+        buildOption: {
+          strictMode: {
+            caseSensitiveCheck: true,
+            useNormalizedOHMUrl: true,
+          },
+        },
+      },
+    ],
+    buildModeSet: [
+      {
+        name: 'debug',
+      },
+      {
+        name: 'release',
+      },
+    ],
   },
-  "modules": [
+  modules: [
     {
-      "name": "entry",
-      "srcPath": "./entry",
-      "targets": [
+      name: 'entry',
+      srcPath: './entry',
+      targets: [
         {
-          "name": "default",
-          "applyToProducts": [
-            "default"
-          ]
-        }
-      ]
-    }
-  ]
+          name: 'default',
+          applyToProducts: [
+            'default',
+          ],
+        },
+      ],
+    },
+  ],
 }

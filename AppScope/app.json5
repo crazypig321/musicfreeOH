@@ -1,6 +1,8 @@
 {
   "app": {
+    // 包名双切换（HiCar 版 ↔ 原版），完整切换步骤见 AGENTS.md「包名切换（HiCar 双包名）」
     "bundleName": "com.crazypig321.musicfreeoh",
+    // "bundleName": "com.dragon.read.next",
     "vendor": "example",
     "versionCode": 3020001,
     "versionName": "3.2.0",
