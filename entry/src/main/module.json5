@@ -70,6 +70,8 @@
               "ohos.want.action.viewData",
               "ohos.want.action.sendData"
             ],
+            // UTD 前缀三选一，必须与 app.json5 的 bundleName 一致（见 AGENTS.md「包名切换（HiCar 多包名）」）：
+            // com.crazypig321.musicfreeoh（原版）/ com.dragon.read.next（HiCar-番茄）/ cn.migu.music（HiCar-咪咕备用）
             "uris": [
               {
                 "scheme": "file",
@@ -93,22 +95,22 @@
               },
               {
                 "scheme": "file",
-                "type": "com.crazypig321.musicfreeoh.song", // HiCar 版: com.dragon.read.next.song
+                "type": "com.crazypig321.musicfreeoh.song",
                 "linkFeature": "FileOpen"
               },
               {
                 "scheme": "file",
-                "type": "com.crazypig321.musicfreeoh.sheets", // HiCar 版: com.dragon.read.next.sheets
+                "type": "com.crazypig321.musicfreeoh.sheets",
                 "linkFeature": "FileOpen"
               },
               {
                 "scheme": "file",
-                "type": "com.crazypig321.musicfreeoh.plugin", // HiCar 版: com.dragon.read.next.plugin
+                "type": "com.crazypig321.musicfreeoh.plugin",
                 "linkFeature": "FileOpen"
               },
               {
                 "scheme": "file",
-                "type": "com.crazypig321.musicfreeoh.sub", // HiCar 版: com.dragon.read.next.sub
+                "type": "com.crazypig321.musicfreeoh.sub",
                 "linkFeature": "FileOpen"
               }
             ]
@@ -130,6 +132,8 @@
             "actions": [
               "ohos.want.action.sendData"
             ],
+            // UTD 前缀三选一，必须与 app.json5 的 bundleName 一致（见 AGENTS.md「包名切换（HiCar 多包名）」）：
+            // com.crazypig321.musicfreeoh（原版）/ com.dragon.read.next（HiCar-番茄）/ cn.migu.music（HiCar-咪咕备用）
             "uris": [
               {
                 "scheme": "file",
@@ -158,22 +162,22 @@
               },
               {
                 "scheme": "file",
-                "utd": "com.crazypig321.musicfreeoh.song", // HiCar 版: com.dragon.read.next.song
+                "utd": "com.crazypig321.musicfreeoh.song",
                 "maxFileSupported": 1
               },
               {
                 "scheme": "file",
-                "utd": "com.crazypig321.musicfreeoh.sheets", // HiCar 版: com.dragon.read.next.sheets
+                "utd": "com.crazypig321.musicfreeoh.sheets",
                 "maxFileSupported": 1
               },
               {
                 "scheme": "file",
-                "utd": "com.crazypig321.musicfreeoh.plugin", // HiCar 版: com.dragon.read.next.plugin
+                "utd": "com.crazypig321.musicfreeoh.plugin",
                 "maxFileSupported": 10
               },
               {
                 "scheme": "file",
-                "utd": "com.crazypig321.musicfreeoh.sub", // HiCar 版: com.dragon.read.next.sub
+                "utd": "com.crazypig321.musicfreeoh.sub",
                 "maxFileSupported": 10
               }
             ]
