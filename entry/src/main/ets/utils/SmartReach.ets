@@ -13,6 +13,8 @@ import { Log } from './Log';
  */
 export class SmartReach {
   private static active: boolean = false;
+  /** 车载场景（HiCar 连接/车机屏）挂起中：暂停握持识别订阅，退出后按设置恢复 */
+  private static carSuspended: boolean = false;
 
   private static readonly callback: Callback<motion.HoldingHandStatus> =
     (status: motion.HoldingHandStatus): void => {
@@ -47,8 +49,22 @@ export class SmartReach {
     }
   }
 
+  /** 车载场景挂起/恢复：HiCar 连接、车机屏期间关闭握持识别（避免车内误识别镜像布局），
+   *  退出车载场景后按持久化设置正常恢复 */
+  static setCarSuspended(suspended: boolean): void {
+    if (SmartReach.carSuspended === suspended) {
+      return;
+    }
+    SmartReach.carSuspended = suspended;
+    if (suspended) {
+      SmartReach.stop();
+    } else {
+      SmartReach.setup();
+    }
+  }
+
   private static start(): void {
-    if (SmartReach.active) {
+    if (SmartReach.active || SmartReach.carSuspended) {
       return;
     }
     if (!canIUse('SystemCapability.MultimodalAwareness.Motion')) {

@@ -166,7 +166,8 @@ export struct CommonNav{
           materialLevel: appState.materialLevel
         },
       },
-      avoidLayoutSafeArea: this.avoidLayoutSafeArea,
+      // 超宽横屏（手机横屏/车机屏）系统不绘制状态栏，标题栏不避让安全区直贴顶部，消除顶部空白带
+      avoidLayoutSafeArea: this.avoidLayoutSafeArea && !appState.ultraWideLandscape,
     })
     .bindToScrollable(this.bindScrollers !== undefined && this.bindScrollers.length > 0 ?
       this.bindScrollers : (this.scroller ? [this.scroller] : []))

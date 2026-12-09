@@ -3,6 +3,7 @@ import { common } from '@kit.AbilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { appState } from '../entryability/AppState';
+import { SmartReach } from '../utils/SmartReach';
 
 const DOMAIN = 0x0000;
 const TAG = 'SmartMobility';
@@ -88,6 +89,9 @@ export class SmartMobilityManager {
       appState.onCarScreen = onCar;
       appState.refreshCarMode();
     }
+    // 车载场景（HiCar 连接/车机屏）挂起智感握姿，退出后按设置恢复
+    // （幂等：连接状态变化时由 awareness 回调更新 smartMobilityConnected 后经此处统一同步）
+    SmartReach.setCarSuspended(appState.smartMobilityConnected || appState.onCarScreen);
   }
 
   /** 是否运行在车机设备本体上（车机上任意方式启动均自动进入驾驶模式） */

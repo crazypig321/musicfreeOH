@@ -414,17 +414,16 @@ export struct CarModeView {
         })
       }
 
-      if (!appState.onCarScreen) {
-        Text('退出')
-          .fontSize(16)
-          .fontWeight(FontWeight.Bold)
-          .fontColor($r('sys.color.font_secondary'))
-          .padding({ left: 16, right: 16, top: 10, bottom: 10 })
-          .margin({ left: 16, top: appState.topRect + 8 })
-          .onClick(() => {
-            this.exitCarMode();
-          })
-      }
+      // 驾驶模式仅手动开启（车机屏不再自动进入），退出按钮常驻可退出
+      Text('退出')
+        .fontSize(16)
+        .fontWeight(FontWeight.Bold)
+        .fontColor($r('sys.color.font_secondary'))
+        .padding({ left: 16, right: 16, top: 10, bottom: 10 })
+        .margin({ left: 16, top: appState.topRect + 8 })
+        .onClick(() => {
+          this.exitCarMode();
+        })
     }
     .width('100%')
     .height('100%')

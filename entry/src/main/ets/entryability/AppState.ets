@@ -116,6 +116,12 @@ class AppState{
   // 物理屏宽度（vp，启动时采集；与窗口宽度差值判定是否以窗口方式运行）
   @Trace displayWidth: number = 0;
 
+  // 超宽横屏（宽/高比 ≥ 2.05：手机横屏/车机屏均满足）时系统不绘制状态栏，
+  // 顶部避让应归零、标题栏不再避让安全区，避免顶部大片空白；
+  // 由 ScreenInfo.applyTopAvoid 基于主窗口实时矩形统一写入，
+  // 平板（<1.6）与折叠屏宽幅展开态（≈2.0）状态栏仍在，不命中
+  @Trace ultraWideLandscape: boolean = false;
+
   // PC 风格侧边栏展开/收起（窗口/PC 布局生效）
   @Trace sidebarExpanded: boolean = true;
 
@@ -126,12 +132,13 @@ class AppState{
   @Trace onCarScreen: boolean = false;
   // 手动开启的车载模式（设置页开关，持久化；未连车机也可手动开启驾驶界面）
   @Trace carModeManual: boolean = false;
-  // 驾驶模式 UI 生效中 = carModeManual || onCarScreen（统一经 refreshCarMode 维护）
+  // 驾驶模式 UI 生效中 = carModeManual（统一经 refreshCarMode 维护）；
+  // 车机屏不再自动进入驾驶界面（否则车机屏上 CarModeView 无退出按钮会被困住），仅手动开启
   @Trace carModeActive: boolean = false;
 
   /** 重算驾驶模式是否生效（状态唯一入口，避免多处直写导致漂移） */
   refreshCarMode(): void {
-    const active = this.carModeManual || this.onCarScreen;
+    const active = this.carModeManual;
     if (active === this.carModeActive) {
       return;
     }
