@@ -1,4 +1,4 @@
-import { systemShare } from '@kit.ShareKit';
+﻿import { systemShare } from '@kit.ShareKit';
 import { uniformTypeDescriptor as utd } from '@kit.ArkData';
 import { fileUri } from '@kit.CoreFileKit';
 import { url } from '@kit.ArkTS';
@@ -16,7 +16,7 @@ export const MUSICFREE_SONG_MARK: string = '[MUSICFREE-SONG]';
 
 /** 自定义 UTD（应用安装即注册到系统）：华为分享跨设备规则为“有可打开应用直接打开”，实现一步直达
  * 前缀必须与当前 bundleName 一致（官方要求 TypeId = bundleName + 类型名）。
- * 三选一：com.crazypig321.musicfreeoh（原版）/ com.dragon.read.next（HiCar-番茄）/ cn.migu.music（HiCar-咪咕备用），
+ * 三选一：com.crazypig321.musicfreeoh（原版）/ com.crazypig321.musicfreeoh（HiCar-番茄）/ com.crazypig321.musicfreeoh（HiCar-咪咕备用），
  * 切换规则见 AGENTS.md「包名切换（HiCar 多包名）」 */
 export const SONG_UTD: string = 'com.crazypig321.musicfreeoh.song';
 export const SHEETS_UTD: string = 'com.crazypig321.musicfreeoh.sheets';

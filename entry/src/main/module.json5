@@ -1,4 +1,4 @@
-{
+﻿{
   "module": {
     "name": "entry",
     "type": "entry",
@@ -71,7 +71,7 @@
               "ohos.want.action.sendData"
             ],
             // UTD 前缀三选一，必须与 app.json5 的 bundleName 一致（见 AGENTS.md「包名切换（HiCar 多包名）」）：
-            // com.crazypig321.musicfreeoh（原版）/ com.dragon.read.next（HiCar-番茄）/ cn.migu.music（HiCar-咪咕备用）
+            // com.crazypig321.musicfreeoh（原版）/ com.crazypig321.musicfreeoh（HiCar-番茄）/ com.crazypig321.musicfreeoh（HiCar-咪咕备用）
             "uris": [
               {
                 "scheme": "file",
@@ -133,7 +133,7 @@
               "ohos.want.action.sendData"
             ],
             // UTD 前缀三选一，必须与 app.json5 的 bundleName 一致（见 AGENTS.md「包名切换（HiCar 多包名）」）：
-            // com.crazypig321.musicfreeoh（原版）/ com.dragon.read.next（HiCar-番茄）/ cn.migu.music（HiCar-咪咕备用）
+            // com.crazypig321.musicfreeoh（原版）/ com.crazypig321.musicfreeoh（HiCar-番茄）/ com.crazypig321.musicfreeoh（HiCar-咪咕备用）
             "uris": [
               {
                 "scheme": "file",
