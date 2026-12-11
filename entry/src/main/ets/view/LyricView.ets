@@ -23,6 +23,10 @@ export struct LyricView {
   @Param showTranslation: boolean = false;
   /** 是否含翻译 */
   @Param hasTranslation: boolean = false;
+  /** 是否显示音译（罗马音） */
+  @Param showRomanization: boolean = false;
+  /** 是否含音译 */
+  @Param hasRomanization: boolean = false;
   /** 歌词时间偏移（秒），定位时从播放进度中扣除 */
   @Param lyricOffset: number = 0;
 
@@ -444,6 +448,17 @@ export struct LyricView {
                   Text(item.translation)
                     .fontSize(index === this.currentIndex
                       ? Math.round(14 * this.fontScale) : Math.round(12 * this.fontScale))
+                    .fontColor(index === this.currentIndex
+                      ? $r('sys.color.font_secondary') : $r('sys.color.font_tertiary'))
+                    .textAlign(TextAlign.Center)
+                    .maxLines(2)
+                    .textOverflow({ overflow: TextOverflow.Ellipsis })
+                    .animation({ duration: 400, curve: Curve.EaseOut })
+                }
+                if (this.showRomanization && this.hasRomanization && item.romanization.length > 0) {
+                  Text(item.romanization)
+                    .fontSize(index === this.currentIndex
+                      ? Math.round(13 * this.fontScale) : Math.round(11 * this.fontScale))
                     .fontColor(index === this.currentIndex
                       ? $r('sys.color.font_secondary') : $r('sys.color.font_tertiary'))
                     .textAlign(TextAlign.Center)

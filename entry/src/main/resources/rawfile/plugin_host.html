@@ -455,6 +455,9 @@
       pluginNameHolders[key] = nameHolder;
 
       // 插件环境变量（对齐 RN：getUserVariables 惰性读取，依赖挂载后的插件名）
+      // 宿主能力声明（插件协议 env.capabilities）：告诉插件「返回这些新字段宿主会读」
+      // 只读：getter + 冻结对象，插件改不了；整个对象或某一项缺失，插件都按不支持处理
+      var HOST_CAPABILITIES = Object.freeze({ structuredLyric: true });
       var env = {
         getUserVariables: function () {
           var raw = '{}';
@@ -473,7 +476,10 @@
         },
         appVersion: envBase.appVersion,
         os: envBase.os,
-        lang: envBase.lang
+        lang: envBase.lang,
+        get capabilities() {
+          return HOST_CAPABILITIES;
+        }
       };
       var processShim = {
         platform: 'harmony',

@@ -35,6 +35,7 @@ export class ConfigKeys {
   static readonly LYRIC_AUTO_SEARCH_LYRIC = 'lyric.autoSearchLyric';
   static readonly LYRIC_FONT_SIZE = 'lyric.fontSize';
   static readonly LYRIC_SHOW_TRANSLATION = 'lyric.showTranslation';
+  static readonly LYRIC_SHOW_ROMANIZATION = 'lyric.showRomanization';
   static readonly FLOAT_LYRIC_ENABLED = 'floatLyric.enabled';
   static readonly FLOAT_LYRIC_LOCKED = 'floatLyric.locked';
   static readonly FLOAT_LYRIC_POS_Y = 'floatLyric.posY';
@@ -305,6 +306,11 @@ export class AppConfig {
   /** 歌词翻译显示开关（默认开启） */
   getLyricShowTranslation(): boolean {
     return this.getBoolean(ConfigKeys.LYRIC_SHOW_TRANSLATION, true);
+  }
+
+  /** 歌词音译（罗马音）显示开关（默认开启） */
+  getLyricShowRomanization(): boolean {
+    return this.getBoolean(ConfigKeys.LYRIC_SHOW_ROMANIZATION, true);
   }
 
   // ---------- 悬浮歌词（桌面歌词） ----------

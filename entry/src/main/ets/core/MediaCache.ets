@@ -16,16 +16,21 @@ class MediaCacheEntry {
   localLyricPath: string = '';
   /** 缓存的本地翻译歌词文件路径（$localLyric.translation） */
   localLyricTransPath: string = '';
+  /** 缓存的本地音译歌词文件路径（$localLyric.romanization） */
+  localLyricRomPath: string = '';
   /** 缓存的远程歌词文本（遗留字段 lyric.rawLrc，仅读取兼容） */
   cachedLyricRaw: string = '';
   /** 缓存的远程翻译歌词文本（遗留字段 lyric.translation） */
   cachedLyricTrans: string = '';
+  /** 缓存的远程音译歌词文本（遗留字段 lyric.romanization） */
+  cachedLyricRom: string = '';
   /** 遗留 lyric 字段是否存在（RN getLyric 依赖 musicItemCache?.lyric 的 truthy 判断） */
   hasLyricField: boolean = false;
 
   toRecord(): JsonRecord {
     const rec: JsonRecord = { 'item': this.musicItem.toPersistRecord() };
-    if (this.localLyricPath.length > 0 || this.localLyricTransPath.length > 0) {
+    if (this.localLyricPath.length > 0 || this.localLyricTransPath.length > 0 ||
+      this.localLyricRomPath.length > 0) {
       const localLyric: JsonRecord = {};
       if (this.localLyricPath.length > 0) {
         localLyric['rawLrc'] = this.localLyricPath;
@@ -33,15 +38,22 @@ class MediaCacheEntry {
       if (this.localLyricTransPath.length > 0) {
         localLyric['translation'] = this.localLyricTransPath;
       }
+      if (this.localLyricRomPath.length > 0) {
+        localLyric['romanization'] = this.localLyricRomPath;
+      }
       rec['$localLyric'] = localLyric;
     }
-    if (this.cachedLyricRaw.length > 0 || this.cachedLyricTrans.length > 0) {
+    if (this.cachedLyricRaw.length > 0 || this.cachedLyricTrans.length > 0 ||
+      this.cachedLyricRom.length > 0) {
       const lyric: JsonRecord = {};
       if (this.cachedLyricRaw.length > 0) {
         lyric['rawLrc'] = this.cachedLyricRaw;
       }
       if (this.cachedLyricTrans.length > 0) {
         lyric['translation'] = this.cachedLyricTrans;
+      }
+      if (this.cachedLyricRom.length > 0) {
+        lyric['romanization'] = this.cachedLyricRom;
       }
       rec['lyric'] = lyric;
     }
@@ -59,11 +71,13 @@ class MediaCacheEntry {
     if (localLyric !== null) {
       e.localLyricPath = JsonUtil.recStr(localLyric, 'rawLrc');
       e.localLyricTransPath = JsonUtil.recStr(localLyric, 'translation');
+      e.localLyricRomPath = JsonUtil.recStr(localLyric, 'romanization');
     }
     const lyric = JsonUtil.recRecord(rec, 'lyric');
     if (lyric !== null) {
       e.cachedLyricRaw = JsonUtil.recStr(lyric, 'rawLrc');
       e.cachedLyricTrans = JsonUtil.recStr(lyric, 'translation');
+      e.cachedLyricRom = JsonUtil.recStr(lyric, 'romanization');
     }
     e.hasLyricField = rec['lyric'] !== undefined && rec['lyric'] !== null;
     return e;
@@ -77,6 +91,9 @@ class MediaCacheEntry {
     if (this.localLyricTransPath.length > 0) {
       FileUtils.unlink(this.localLyricTransPath);
     }
+    if (this.localLyricRomPath.length > 0) {
+      FileUtils.unlink(this.localLyricRomPath);
+    }
   }
 }
 
@@ -86,10 +103,14 @@ export class LyricCacheInfo {
   rawLrcPath: string = '';
   /** 本地翻译歌词文件路径 */
   transPath: string = '';
+  /** 本地音译歌词文件路径 */
+  romPath: string = '';
   /** 缓存的远程歌词文本 */
   cachedRawLrc: string = '';
   /** 缓存的远程翻译文本 */
   cachedTrans: string = '';
+  /** 缓存的远程音译文本 */
+  cachedRom: string = '';
   /** 遗留 lyric 字段是否存在 */
   hasLyricField: boolean = false;
 }
@@ -127,8 +148,10 @@ export class MediaCache {
           if (oldEntry !== null) {
             entry.localLyricPath = oldEntry.localLyricPath;
             entry.localLyricTransPath = oldEntry.localLyricTransPath;
+            entry.localLyricRomPath = oldEntry.localLyricRomPath;
             entry.cachedLyricRaw = oldEntry.cachedLyricRaw;
             entry.cachedLyricTrans = oldEntry.cachedLyricTrans;
+            entry.cachedLyricRom = oldEntry.cachedLyricRom;
           }
         }
       }
@@ -192,14 +215,17 @@ export class MediaCache {
     const info = new LyricCacheInfo();
     info.rawLrcPath = entry.localLyricPath;
     info.transPath = entry.localLyricTransPath;
+    info.romPath = entry.localLyricRomPath;
     info.cachedRawLrc = entry.cachedLyricRaw;
     info.cachedTrans = entry.cachedLyricTrans;
+    info.cachedRom = entry.cachedLyricRom;
     info.hasLyricField = entry.hasLyricField;
     return info;
   }
 
   /** 设置歌词缓存文件路径（空串表示清除该项） */
-  static setLyricCachePaths(item: MusicItem, rawLrcPath: string, transPath: string): void {
+  static setLyricCachePaths(item: MusicItem, rawLrcPath: string, transPath: string,
+    romPath: string = ''): void {
     const store = MediaCache.store();
     const key = MediaCache.keyOf(item);
     const raw = store.get(key);
@@ -216,6 +242,7 @@ export class MediaCache {
     }
     entry.localLyricPath = rawLrcPath;
     entry.localLyricTransPath = transPath;
+    entry.localLyricRomPath = romPath;
     store.set(key, JsonUtil.safeStringify(entry.toRecord()));
   }
 

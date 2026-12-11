@@ -695,36 +695,43 @@ export class Downloader {
       const copied = FileUtils.copyFile(cacheDownloadPath, targetDownloadPath);
       // 下载完成清理半成品缓存（失败时保留待续传）
       FileUtils.unlink(cacheDownloadPath);
-      if (!copied) {
-        this.markTaskAsError(musicItem, DownloadFailReason.NO_WRITE_PERMISSION, '');
-      } else {
-        const localItem = musicItem.clone();
-        const extras = JsonUtil.cloneRecord(musicItem.extras);
-        // 内部记录：本地路径 + 下载完成时间 + 来源歌单（已下载分组标签用）
-        const internalRec: JsonRecord = {
-          'localPath': targetDownloadPath,
-          'downloadedAt': Date.now(),
-          'downloadOrigin': nextTask.originSheets
-        };
-        extras[INTERNAL_SERIALIZE_KEY] = internalRec;
-        localItem.extras = extras;
-        downloadedSheet.addMusic(localItem);
-        // 下载完成即加入本地音乐列表（与手动刷新扫描口径一致：跳过被「移出本地音乐」排除的文件）
-        const destPath = FileUtils.normalizePath(targetDownloadPath);
-        if (destPath.length > 0 &&
-          !LocalMusicExclusion.isExcluded(LocalMusicExclusion.getExcludedFiles(), destPath)) {
-          localMusicSheet.addMusic(localItem);
+      // 完成文件丢失时任务落为可重试的失败态，不再卡在下载中（上游 ca1e2e66）：
+      // 入账（歌单登记/媒体标记）抛错同样落失败态，避免 downloadingCount 泄漏
+      try {
+        if (!copied || !FileUtils.exists(targetDownloadPath)) {
+          this.markTaskAsError(musicItem, DownloadFailReason.UNKNOWN, copied ? '完成文件丢失' : '');
+        } else {
+          const localItem = musicItem.clone();
+          const extras = JsonUtil.cloneRecord(musicItem.extras);
+          // 内部记录：本地路径 + 下载完成时间 + 来源歌单（已下载分组标签用）
+          const internalRec: JsonRecord = {
+            'localPath': targetDownloadPath,
+            'downloadedAt': Date.now(),
+            'downloadOrigin': nextTask.originSheets
+          };
+          extras[INTERNAL_SERIALIZE_KEY] = internalRec;
+          localItem.extras = extras;
+          downloadedSheet.addMusic(localItem);
+          // 下载完成即加入本地音乐列表（与手动刷新扫描口径一致：跳过被「移出本地音乐」排除的文件）
+          const destPath = FileUtils.normalizePath(targetDownloadPath);
+          if (destPath.length > 0 &&
+            !LocalMusicExclusion.isExcluded(LocalMusicExclusion.getExcludedFiles(), destPath)) {
+            localMusicSheet.addMusic(localItem);
+          }
+
+          const patch = new MediaExtraProperties();
+          patch.downloaded = true;
+          patch.localPath = targetDownloadPath;
+          MediaExtra.patchMediaExtra(musicItem, patch);
+
+          // 「匹配封面后写入音频文件」开启时，把插件封面静默写入下载文件内嵌标签（后台执行不阻塞下载管线）
+          this.writeCoverAfterDownload(localItem);
+
+          this.markTaskAsCompleted(musicItem);
         }
-
-        const patch = new MediaExtraProperties();
-        patch.downloaded = true;
-        patch.localPath = targetDownloadPath;
-        MediaExtra.patchMediaExtra(musicItem, patch);
-
-        // 「匹配封面后写入音频文件」开启时，把插件封面静默写入下载文件内嵌标签（后台执行不阻塞下载管线）
-        this.writeCoverAfterDownload(localItem);
-
-        this.markTaskAsCompleted(musicItem);
+      } catch (e) {
+        Log.error('下载完成入账失败: ' + musicItem.title);
+        this.markTaskAsError(musicItem, DownloadFailReason.UNKNOWN, '');
       }
     } else {
       this.markTaskAsError(musicItem, DownloadFailReason.UNKNOWN, '');

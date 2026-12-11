@@ -15,6 +15,7 @@ import { PathConst } from '../common/PathConst';
 import { CacheControl, LOCAL_PLUGIN_PLATFORM } from '../common/Consts';
 import { FileUtils } from '../utils/FileUtils';
 import { CryptoUtil } from '../utils/CryptoUtil';
+import { StructuredLyric } from '../utils/StructuredLyric';
 import { Network } from '../infra/Network';
 import { HttpClient } from '../infra/HttpClient';
 import { VersionCompare } from '../utils/VersionCompare';
@@ -327,6 +328,7 @@ class PluginMethods {
     /** 原始歌词文本 */
     let rawLrc: string = musicItem.rawLrc;
     let translation: string = '';
+    let romanization: string = '';
 
     // 2. 本地手动设置的歌词
     const platformHash = await CryptoUtil.md5(musicItem.platform);
@@ -352,12 +354,15 @@ class PluginMethods {
 
     // 2.5 缓存歌词 / 对象上本身的歌词
     if (musicItemCacheInfo !== null && (musicItemCacheInfo.hasLyricField ||
-      musicItemCacheInfo.rawLrcPath.length > 0 || musicItemCacheInfo.transPath.length > 0)) {
+      musicItemCacheInfo.rawLrcPath.length > 0 || musicItemCacheInfo.transPath.length > 0 ||
+      musicItemCacheInfo.romPath.length > 0)) {
       // 优先用缓存的结果（远程）
-      if (musicItemCacheInfo.cachedRawLrc.length > 0 || musicItemCacheInfo.cachedTrans.length > 0) {
+      if (musicItemCacheInfo.cachedRawLrc.length > 0 || musicItemCacheInfo.cachedTrans.length > 0 ||
+        musicItemCacheInfo.cachedRom.length > 0) {
         const cached = new LyricSource();
         cached.rawLrc = musicItemCacheInfo.cachedRawLrc;
         cached.translation = musicItemCacheInfo.cachedTrans;
+        cached.romanization = musicItemCacheInfo.cachedRom;
         return cached;
       }
 
@@ -383,10 +388,21 @@ class PluginMethods {
           needRefetch = true;
         }
       }
-      if (!needRefetch && (rawLrc.length > 0 || translation.length > 0)) {
+      if (musicItemCacheInfo.romPath.length > 0) {
+        if (FileUtils.exists(musicItemCacheInfo.romPath)) {
+          const content = FileUtils.readFileText(musicItemCacheInfo.romPath);
+          if (content !== null) {
+            romanization = content;
+          }
+        } else {
+          needRefetch = true;
+        }
+      }
+      if (!needRefetch && (rawLrc.length > 0 || translation.length > 0 || romanization.length > 0)) {
         const source = new LyricSource();
         source.rawLrc = rawLrc;
         source.translation = translation;
+        source.romanization = romanization;
         return source;
       }
     }
@@ -418,11 +434,21 @@ class PluginMethods {
     }
 
     if (lrcSourceRec !== null) {
-      const srcRawLrc = JsonUtil.recStr(lrcSourceRec, 'rawLrc');
-      if (srcRawLrc.length > 0) {
-        rawLrc = srcRawLrc;
+      // 结构化歌词（上游 v1.x 协议）：lines 校验通过即转为增强 LRC + 翻译/音译文本，
+      // rawLrc 允许省略不按旧协议补拉；整体不可用回落旧协议字段
+      const structured = StructuredLyric.fromPluginRecord(lrcSourceRec);
+      if (structured !== null) {
+        rawLrc = structured.rawLrc;
+        translation = structured.translation;
+        romanization = structured.romanization;
+      } else {
+        const srcRawLrc = JsonUtil.recStr(lrcSourceRec, 'rawLrc');
+        if (srcRawLrc.length > 0) {
+          rawLrc = srcRawLrc;
+        }
+        translation = JsonUtil.recStr(lrcSourceRec, 'translation');
+        romanization = JsonUtil.recStr(lrcSourceRec, 'romanization');
       }
-      translation = JsonUtil.recStr(lrcSourceRec, 'translation');
 
       const srcLrcUrl = JsonUtil.recStr(lrcSourceRec, 'lrc');
       const deprecatedLrcUrl = srcLrcUrl.length > 0 ? srcLrcUrl : musicItem.lrc;
@@ -430,9 +456,10 @@ class PluginMethods {
       // 本地的文件名
       let filename = PathConst.lrcCachePath + CryptoUtil.nanoid() + '.lrc';
       let filenameTrans = PathConst.lrcCachePath + CryptoUtil.nanoid() + '.lrc';
+      let filenameRom = PathConst.lrcCachePath + CryptoUtil.nanoid() + '.lrc';
 
-      // 旧版本兼容
-      if (rawLrc.length === 0 && translation.length === 0) {
+      // 旧版本兼容（结构化歌词按新协议处理，不走该回退）
+      if (structured === null && rawLrc.length === 0 && translation.length === 0) {
         if (deprecatedLrcUrl.length > 0) {
           const resp = await HttpClient.get(deprecatedLrcUrl, undefined, 3000);
           if (resp !== null) {
@@ -453,12 +480,18 @@ class PluginMethods {
       } else {
         filenameTrans = '';
       }
+      if (romanization.length > 0) {
+        FileUtils.writeFileText(filenameRom, romanization);
+      } else {
+        filenameRom = '';
+      }
 
-      if (rawLrc.length > 0 || translation.length > 0) {
-        MediaCache.setLyricCachePaths(musicItem, filename, filenameTrans);
+      if (rawLrc.length > 0 || translation.length > 0 || romanization.length > 0) {
+        MediaCache.setLyricCachePaths(musicItem, filename, filenameTrans, filenameRom);
         const source = new LyricSource();
         source.rawLrc = rawLrc;
         source.translation = translation;
+        source.romanization = romanization;
         return source;
       }
     }

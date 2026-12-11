@@ -48,9 +48,9 @@ export class CacheControl {
 /** 播放列表上限 */
 export const MAX_PLAYLIST_SIZE = 10000;
 
-/** 支持的本地音频扩展名 */
+/** 支持的本地音频扩展名（含 .m4b 有声书，移植自上游 0d6d8241） */
 export const SUPPORT_LOCAL_MEDIA_TYPE: Array<string> = [
-  '.mp3', '.flac', '.wma', '.wav', '.m4a',
+  '.mp3', '.flac', '.wma', '.wav', '.m4a', '.m4b',
   '.ogg', '.acc', '.aac', '.ape', '.opus',
 ];
 

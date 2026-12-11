@@ -77,12 +77,15 @@ export class LyricSource {
   rawLrc: string = '';
   /** 翻译 */
   translation: string = '';
+  /** 音译（罗马音，上游 v1.x 协议新增） */
+  romanization: string = '';
 
   static fromRecord(rec: JsonRecord): LyricSource {
     const l = new LyricSource();
     l.lrc = JsonUtil.recStr(rec, 'lrc');
     l.rawLrc = JsonUtil.recStr(rec, 'rawLrc');
     l.translation = JsonUtil.recStr(rec, 'translation');
+    l.romanization = JsonUtil.recStr(rec, 'romanization');
     return l;
   }
 
@@ -97,11 +100,15 @@ export class LyricSource {
     if (this.translation.length > 0) {
       rec['translation'] = this.translation;
     }
+    if (this.romanization.length > 0) {
+      rec['romanization'] = this.romanization;
+    }
     return rec;
   }
 
   isEmpty(): boolean {
-    return this.lrc.length === 0 && this.rawLrc.length === 0 && this.translation.length === 0;
+    return this.lrc.length === 0 && this.rawLrc.length === 0 &&
+      this.translation.length === 0 && this.romanization.length === 0;
   }
 }
 

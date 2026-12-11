@@ -7,7 +7,7 @@ import { LyricParser, ParsedLrcItem } from '../utils/LyricParser';
 import { MediaUtils } from '../utils/MediaUtils';
 import { FileUtils } from '../utils/FileUtils';
 import { CryptoUtil } from '../utils/CryptoUtil';
-import { MinDistance } from '../utils/MinDistance';
+import { SimilarMatch, SimilarPick } from '../utils/SimilarMatch';
 import { Log } from '../utils/Log';
 import { appConfig } from './AppConfig';
 import { MediaCache } from './MediaCache';
@@ -21,11 +21,15 @@ export class LyricState {
   loading: boolean = true;
   lyrics: Array<ParsedLrcItem> = [];
   hasTranslation: boolean = false;
+  /** 是否含音译（罗马音） */
+  hasRomanization: boolean = false;
   meta: JsonRecord = {};
   /** 歌词原文（复制/编辑歌词用） */
   rawLrc: string = '';
   /** 歌词翻译（下载歌词用） */
   translation: string = '';
+  /** 歌词音译（下载歌词用） */
+  romanization: string = '';
 }
 
 /** 歌词状态变化事件 */
@@ -43,6 +47,8 @@ export class CurrentLyricChangedEvent {
  * RN 的状态栏歌词（LyricUtil）在鸿蒙无对应能力，整体省略
  */
 export class LyricManager {
+  /** 单次插件取词的最长等待时间；插件挂起时按临时失败处理，别让歌词一直 loading（上游 7d864273） */
+  private static readonly LYRIC_FETCH_TIMEOUT_MS = 10000;
   private ee: EventEmitter = new EventEmitter();
   private lyricParser: LyricParser | null = null;
   private lyricStateInternal: LyricState = new LyricState();
@@ -222,7 +228,7 @@ export class LyricManager {
         this.setLyricAsLoadingState();
         const plugin = pluginManager.getByMedia(currentMusicItem);
         if (plugin !== null) {
-          lrcSource = await plugin.methods.getLyric(currentMusicItem);
+          lrcSource = await LyricManager.withLyricTimeout(plugin.methods.getLyric(currentMusicItem));
         }
       }
 
@@ -253,6 +259,7 @@ export class LyricManager {
         musicItem: currentMusicItem,
         lyricSource: lrcSource,
         translation: lrcSource.translation,
+        romanization: lrcSource.romanization,
         extra: optionsExtra,
       });
 
@@ -260,9 +267,11 @@ export class LyricManager {
       state.loading = false;
       state.lyrics = this.lyricParser.getLyricItems();
       state.hasTranslation = lrcSource.translation.length > 0;
+      state.hasRomanization = lrcSource.romanization.length > 0;
       state.meta = this.lyricParser.getMeta();
       state.rawLrc = lrcSource.rawLrc;
       state.translation = lrcSource.translation;
+      state.romanization = lrcSource.romanization;
       this.setLyricState(state);
 
       const items = this.lyricParser.getLyricItems();
@@ -279,13 +288,12 @@ export class LyricManager {
     }
   }
 
-  /** 检索最接近的歌词 */
+  /** 检索最接近的歌词（分档匹配见 SimilarMatch，命中第 0 档即提前结束） */
   private async searchSimilarLyric(musicItem: MusicItem): Promise<LyricSource | null> {
-    const keyword = musicItem.alias.length > 0 ? musicItem.alias : musicItem.title;
+    const keyword = SimilarMatch.similarSearchTitle(musicItem);
     const plugins = pluginManager.getSearchablePlugins(SupportMediaType.Lyric);
 
-    let distance = Number.POSITIVE_INFINITY;
-    let minDistanceMusicItem: MusicItem | null = null;
+    const best = new SimilarPick();
     let targetPlugin: Plugin | null = null;
 
     for (const plugin of plugins) {
@@ -304,35 +312,26 @@ export class LyricManager {
         results = null;
       }
 
-      const firstTwo = results === null ? [] : results.lyricData.slice(0, 2);
-
-      for (const item of firstTwo) {
-        if (item.title === keyword && item.artist === musicItem.artist) {
-          distance = 0;
-          minDistanceMusicItem = item;
-          targetPlugin = plugin;
-          break;
-        } else {
-          const dist = MinDistance.compute(keyword, musicItem.title) +
-            MinDistance.compute(item.artist, musicItem.artist);
-          if (dist < distance) {
-            distance = dist;
-            minDistanceMusicItem = item;
-            targetPlugin = plugin;
-          }
-        }
+      const candidates: Array<MusicItem> = results === null ? [] : results.lyricData.slice(0, 5);
+      const pick = SimilarMatch.pickSimilarMusic(musicItem, candidates);
+      if (pick.item !== null &&
+        (pick.tier < best.tier || (pick.tier === best.tier && pick.score < best.score))) {
+        best.item = pick.item;
+        best.tier = pick.tier;
+        best.score = pick.score;
+        targetPlugin = plugin;
       }
 
-      if (distance === 0) {
+      if (best.tier === 0) {
         break;
       }
     }
 
-    if (minDistanceMusicItem !== null && targetPlugin !== null) {
+    if (best.item !== null && targetPlugin !== null) {
       try {
-        const source = await targetPlugin.methods.getLyric(minDistanceMusicItem);
+        const source = await LyricManager.withLyricTimeout(targetPlugin.methods.getLyric(best.item));
         if (source !== null && !source.isEmpty()) {
-          LyricManager.cacheMatchedLyricForItem(musicItem, minDistanceMusicItem, source);
+          LyricManager.cacheMatchedLyricForItem(musicItem, best.item, source);
         }
         return source;
       } catch (e) {
@@ -343,6 +342,15 @@ export class LyricManager {
     return null;
   }
 
+  /** 插件取词加超时：挂起按临时失败（null）处理，自动搜索可接手，不写任何负缓存（上游 7d864273） */
+  private static withLyricTimeout(task: Promise<LyricSource | null>): Promise<LyricSource | null> {
+    const timeoutTask: Promise<LyricSource | null> =
+      new Promise<LyricSource | null>((resolve: (v: LyricSource | null) => void) => {
+        setTimeout((): void => resolve(null), LyricManager.LYRIC_FETCH_TIMEOUT_MS);
+      });
+    return Promise.race([task, timeoutTask]);
+  }
+
   private static cacheMatchedLyricForItem(currentItem: MusicItem, matchedItem: MusicItem,
     source: LyricSource): void {
     if (currentItem.platform.length === 0) {
@@ -350,12 +358,15 @@ export class LyricManager {
     }
     try {
       const matchedInfo = MediaCache.getLyricCacheInfo(matchedItem);
-      if (matchedInfo !== null && (matchedInfo.rawLrcPath.length > 0 || matchedInfo.transPath.length > 0)) {
-        MediaCache.setLyricCachePaths(currentItem, matchedInfo.rawLrcPath, matchedInfo.transPath);
+      if (matchedInfo !== null && (matchedInfo.rawLrcPath.length > 0 || matchedInfo.transPath.length > 0 ||
+        matchedInfo.romPath.length > 0)) {
+        MediaCache.setLyricCachePaths(currentItem, matchedInfo.rawLrcPath, matchedInfo.transPath,
+          matchedInfo.romPath);
         return;
       }
       let rawPath = '';
       let transPath = '';
+      let romPath = '';
       if (source.rawLrc.length > 0) {
         rawPath = PathConst.lrcCachePath + CryptoUtil.nanoid() + '.lrc';
         FileUtils.writeFileText(rawPath, source.rawLrc);
@@ -364,8 +375,12 @@ export class LyricManager {
         transPath = PathConst.lrcCachePath + CryptoUtil.nanoid() + '.lrc';
         FileUtils.writeFileText(transPath, source.translation);
       }
-      if (rawPath.length > 0 || transPath.length > 0) {
-        MediaCache.setLyricCachePaths(currentItem, rawPath, transPath);
+      if (source.romanization.length > 0) {
+        romPath = PathConst.lrcCachePath + CryptoUtil.nanoid() + '.lrc';
+        FileUtils.writeFileText(romPath, source.romanization);
+      }
+      if (rawPath.length > 0 || transPath.length > 0 || romPath.length > 0) {
+        MediaCache.setLyricCachePaths(currentItem, rawPath, transPath, romPath);
       }
     } catch (e) {
       Log.warn('缓存自动匹配歌词失败');

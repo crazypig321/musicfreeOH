@@ -112,6 +112,10 @@ export struct PlayerPage {
   @Local hasTranslation: boolean = false;
   /** 翻译显示开关（含翻译时生效，持久化） */
   @Local showTranslation: boolean = appConfig.getLyricShowTranslation();
+  /** 是否含音译（罗马音） */
+  @Local hasRomanization: boolean = false;
+  /** 音译显示开关（含音译时生效，持久化） */
+  @Local showRomanization: boolean = appConfig.getLyricShowRomanization();
   /** 歌词字体大小档位（0 小 / 1 标准 / 2 大 / 3 特大，持久化） */
   @Local lyricFontIndex: number = appConfig.getLyricFontSize();
   /** 歌词模式（点击封面或左滑进入，歌词区右滑返回封面） */
@@ -307,6 +311,7 @@ export struct PlayerPage {
     this.lyricLoading = state.loading;
     this.lyrics = state.lyrics;
     this.hasTranslation = state.hasTranslation;
+    this.hasRomanization = state.hasRomanization;
     this.lyricRawLrc = state.rawLrc;
     this.lyricTranslation = state.translation;
   }
@@ -394,6 +399,13 @@ export struct PlayerPage {
         this.toggleTranslation();
       });
     }, this.showTranslation));
+    if (this.hasRomanization) {
+      items.push(new LyricAction($r('sys.symbol.character_textbox'), '音译', (): void => {
+        this.getUIContext().animateTo({ duration: 250, curve: Curve.Linear }, () => {
+          this.toggleRomanization();
+        });
+      }, this.showRomanization));
+    }
     items.push(new LyricAction($r('sys.symbol.text_bubble_left_2'), '悬浮歌词', (): void => {
       if (floatLyricManager.enabled) {
         floatLyricManager.close().catch((): void => {
@@ -477,6 +489,13 @@ export struct PlayerPage {
     this.showTranslation = !this.showTranslation;
     appConfig.setConfig(ConfigKeys.LYRIC_SHOW_TRANSLATION, this.showTranslation);
     this.showToast(this.showTranslation ? '已显示翻译' : '已隐藏翻译');
+  }
+
+  /** 音译（罗马音）显示开关（持久化） */
+  private toggleRomanization(): void {
+    this.showRomanization = !this.showRomanization;
+    appConfig.setConfig(ConfigKeys.LYRIC_SHOW_ROMANIZATION, this.showRomanization);
+    this.showToast(this.showRomanization ? '已显示音译' : '已隐藏音译');
   }
 
   /** 搜索歌词：弹窗选择歌词音源插件，从该插件匹配歌词并刷新展示 */
@@ -1344,6 +1363,8 @@ export struct PlayerPage {
           highlightColor: appState.accentColor,
           showTranslation: this.showTranslation,
           hasTranslation: this.hasTranslation,
+          showRomanization: this.showRomanization,
+          hasRomanization: this.hasRomanization,
           lyricOffset: lyricManager.offset,
           onSeek: (time: number): void => {
             trackPlayer.seekTo(time);

@@ -21,8 +21,12 @@ export class ParsedLrcItem {
   lrc: string = '';
   /** 翻译 */
   translation: string = '';
+  /** 音译（罗马音） */
+  romanization: string = '';
   /** 位置 */
   index: number = 0;
+  /** 源文本逻辑行号（一行多时间戳展开的多条共享同值，纯文本译文/音译按行号配对用） */
+  ordinal: number = 0;
   /** 逐字信息（按行时长均分） */
   words: Array<LyricWord> = [];
 }
@@ -32,6 +36,8 @@ export interface LyricParserOptions {
   musicItem?: MusicItem;
   lyricSource?: LyricSource;
   translation?: string;
+  /** 音译（罗马音）文本 */
+  romanization?: string;
   extra?: Record<string, number>;
 }
 
@@ -93,23 +99,11 @@ export class LyricParser {
 
     if (translation.length > 0) {
       this.hasTranslation = true;
-      const transLrcItems = LyricParser.parseLyricImpl(translation).lrcItems;
-      if (transLrcItems.length > 0) {
-        let p1 = 0;
-        let p2 = 0;
-        while (p1 < this.lrcItems.length) {
-          const lrcItem = this.lrcItems[p1];
-          while (transLrcItems[p2].time < lrcItem.time && p2 < transLrcItems.length - 1) {
-            ++p2;
-          }
-          if (transLrcItems[p2].time === lrcItem.time) {
-            lrcItem.translation = transLrcItems[p2].lrc;
-          } else {
-            lrcItem.translation = '';
-          }
-          ++p1;
-        }
-      }
+      LyricParser.mergeCompanion(this.lrcItems, translation, true);
+    }
+    const romanization = options === undefined || options.romanization === undefined ? '' : options.romanization;
+    if (romanization.length > 0) {
+      LyricParser.mergeCompanion(this.lrcItems, romanization, false);
     }
   }
 
@@ -158,9 +152,64 @@ export class LyricParser {
     return lines.join('\r\n');
   }
 
+  /**
+   * 合并翻译/音译伴轨（移植自上游 v1.x core/lyric/parser.ts mergeCompanionText）
+   * 伴轨有时间轴 → 按时间戳匹配，行数对不上也不串位；
+   * 伴轨是纯文本 → 按源文本逻辑行号逐行配对（空行也占一行），
+   * 一行多时间戳展开出的多条播放行共享同一句伴轨文本
+   */
+  private static mergeCompanion(items: Array<ParsedLrcItem>, companionText: string,
+    isTranslation: boolean): void {
+    const timedReg = new RegExp('\\[\\d{1,3}:\\d{1,2}');
+    if (timedReg.test(companionText)) {
+      const companionItems = LyricParser.parseLyricImpl(companionText).lrcItems;
+      if (companionItems.length === 0) {
+        return;
+      }
+      let p2 = 0;
+      for (let p1 = 0; p1 < items.length; ++p1) {
+        const item = items[p1];
+        while (p2 < companionItems.length - 1 && companionItems[p2].time < item.time) {
+          ++p2;
+        }
+        const matched = companionItems[p2].time === item.time ? companionItems[p2].lrc : '';
+        if (isTranslation) {
+          item.translation = matched;
+        } else {
+          item.romanization = matched;
+        }
+      }
+      return;
+    }
+    // 纯文本伴轨：按逻辑行号配对，空行占行
+    const lines = companionText.split('\n');
+    let p = 0;
+    let lastOrd = -1;
+    let lastText = '';
+    for (const item of items) {
+      if (item.lrc.trim().length === 0) {
+        // 只有时间戳没正文的行不吃伴轨行
+        continue;
+      }
+      let text = '';
+      if (item.ordinal === lastOrd) {
+        text = lastText;
+      } else {
+        text = p < lines.length ? lines[p].trim() : '';
+        ++p;
+        lastOrd = item.ordinal;
+        lastText = text;
+      }
+      if (isTranslation) {
+        item.translation = text;
+      } else {
+        item.romanization = text;
+      }
+    }
+  }
+
   /** [xx:xx.xx] => x s */
-  private static parseTime(timeStr: string): number {
-    let result = 0;
+  private static parseTime(timeStr: string): number {    let result = 0;
     const nums = timeStr.slice(1, timeStr.length - 1).split(':');
     for (let i = 0; i < nums.length; ++i) {
       result = result * 60 + Number(nums[i]);
@@ -216,6 +265,7 @@ export class LyricParser {
 
     let counter = 0;
     let j = 0;
+    let groupOrdinal = 0;
     for (let i = 0; i < len; ++i) {
       counter = 0;
       while (rawLrcs.length > 0 && rawLrcs[0] === '') {
@@ -229,6 +279,7 @@ export class LyricParser {
         item.time = rawTimes !== null ? LyricParser.parseTime(rawTimes[j]) : 0;
         item.lrc = lrc;
         item.index = j;
+        item.ordinal = groupOrdinal;
         LyricParser.parseWordTags(item);
         rawLrcItems.push(item);
       }
@@ -238,10 +289,12 @@ export class LyricParser {
         item.time = rawTimes !== null ? LyricParser.parseTime(rawTimes[i]) : 0;
         item.lrc = lrc;
         item.index = j;
+        item.ordinal = groupOrdinal;
         LyricParser.parseWordTags(item);
         rawLrcItems.push(item);
       }
       rawLrcs.shift();
+      ++groupOrdinal;
     }
     const lrcItems = rawLrcItems.sort((a: ParsedLrcItem, b: ParsedLrcItem): number => a.time - b.time);
     for (let idx = 0; idx < lrcItems.length; ++idx) {
@@ -254,6 +307,7 @@ export class LyricParser {
         item.time = 0;
         item.lrc = plainLines[idx];
         item.index = idx;
+        item.ordinal = idx;
         lrcItems.push(item);
       }
     }

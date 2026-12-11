@@ -5,7 +5,7 @@ import { MusicItem, MediaSource, QualityKey } from '../common/model/MediaTypes';
 import { MediaUtils } from '../utils/MediaUtils';
 import { MediaIndexMap } from '../utils/MediaIndexMap';
 import { Qualities } from '../utils/Qualities';
-import { MinDistance } from '../utils/MinDistance';
+import { SimilarMatch, SimilarPick } from '../utils/SimilarMatch';
 import { Delay } from '../utils/Delay';
 import { Log } from '../utils/Log';
 import { BackgroundTask } from '../utils/BackgroundTask';
@@ -1069,7 +1069,7 @@ export class TrackPlayer {
     return candidates;
   }
 
-  /** 单插件搜索同一首歌并取最优匹配（超时/失败返回 null） */
+  /** 单插件搜索同一首歌并取最优匹配（超时/失败返回 null；分档匹配见 SimilarMatch） */
   private static async searchBestFromPlugin(
     plugin: Plugin,
     keyword: string,
@@ -1087,21 +1087,8 @@ export class TrackPlayer {
     if (results === null) {
       return null;
     }
-    let best: MusicItem | null = null;
-    let bestDistance = Number.POSITIVE_INFINITY;
-    for (const item of results.musicData.slice(0, 2)) {
-      if (item.title === keyword && item.artist === musicItem.artist) {
-        best = item;
-        break;
-      }
-      const dist = MinDistance.compute(keyword, item.title) +
-        MinDistance.compute(item.artist, musicItem.artist);
-      if (dist < bestDistance) {
-        bestDistance = dist;
-        best = item;
-      }
-    }
-    return best;
+    const pick = SimilarMatch.pickSimilarMusic(musicItem, results.musicData.slice(0, 5));
+    return pick.item;
   }
 
   seekTo(progress: number): void {
@@ -1432,13 +1419,12 @@ export class TrackPlayer {
     }
   }
 
-  /** 播放失败时搜索相似歌曲换源 */
+  /** 播放失败时搜索相似歌曲换源（分档匹配见 SimilarMatch，命中第 0 档即提前结束） */
   private async getSimilarMusic(musicItem: MusicItem): Promise<MusicItem | null> {
-    const keyword = musicItem.alias.length > 0 ? musicItem.alias : musicItem.title;
+    const keyword = SimilarMatch.similarSearchTitle(musicItem);
     const plugins = pluginManager.getSearchablePlugins(SupportMediaType.Music);
 
-    let distance = Number.POSITIVE_INFINITY;
-    let minDistanceMusicItem: MusicItem | null = null;
+    const best = new SimilarPick();
 
     const startTime = Date.now();
     for (const plugin of plugins) {
@@ -1455,26 +1441,19 @@ export class TrackPlayer {
       } catch (e) {
         results = null;
       }
-      const firstTwo: Array<MusicItem> = results !== null ? results.musicData.slice(0, 2) : [];
-      for (const item of firstTwo) {
-        if (item.title === keyword && item.artist === musicItem.artist) {
-          distance = 0;
-          minDistanceMusicItem = item;
-          break;
-        } else {
-          const dist = MinDistance.compute(keyword, musicItem.title) +
-            MinDistance.compute(item.artist, musicItem.artist);
-          if (dist < distance) {
-            distance = dist;
-            minDistanceMusicItem = item;
-          }
-        }
+      const candidates: Array<MusicItem> = results !== null ? results.musicData.slice(0, 5) : [];
+      const pick = SimilarMatch.pickSimilarMusic(musicItem, candidates);
+      if (pick.item !== null &&
+        (pick.tier < best.tier || (pick.tier === best.tier && pick.score < best.score))) {
+        best.item = pick.item;
+        best.tier = pick.tier;
+        best.score = pick.score;
       }
-      if (distance === 0) {
+      if (best.tier === 0) {
         break;
       }
     }
-    return minDistanceMusicItem;
+    return best.item;
   }
 
   // ---------------- 事件订阅 ----------------
