@@ -5,8 +5,8 @@
     // "bundleName": "com.dragon.read.next",
     // "bundleName": "cn.migu.music",
     "vendor": "example",
-    "versionCode": 3020001,
-    "versionName": "3.2.0",
+    "versionCode": 3020100,
+    "versionName": "3.2.1",
     "icon": "$media:layered_image",
     "label": "$string:app_name"
   }

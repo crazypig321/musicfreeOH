@@ -1,7 +1,7 @@
 {
   app: {
     signingConfigs: [
-      // 双包名签名配置（切换规则见 AGENTS.md「包名切换（HiCar 双包名）」）：
+      // 三包名签名配置（切换规则见 AGENTS.md「包名切换（HiCar 多包名）」）：
       // 签名 profile 与 bundleName 一一绑定，切换包名时须同步切换 products[0].signingConfig
       {
         // 原版包名 com.crazypig321.musicfreeoh 的调试签名
@@ -18,24 +18,38 @@
         },
       },
       {
-        // HiCar 版包名 com.dragon.read.next 的调试签名
+        // HiCar-番茄包名 com.dragon.read.next 的调试签名（独立材料副本 musicfreeOH_hicar.*）
         name: 'hicar',
         type: 'HarmonyOS',
         material: {
-          certpath: 'C:\\Users\\Administrator\\.ohos\\config\\default_musicfreeOH_XYLRN15dF8Z2SyIWfA2NhivHZ0C7uCkyZAoqD9pj5Uw=.cer',
+          certpath: 'C:\\Users\\Administrator\\.ohos\\config\\musicfreeOH_hicar.cer',
           keyAlias: 'debugKey',
-          keyPassword: '0000001a57ccd9a0d3bc32a260a0bdbac35cfdd4a1f1c6659da00f0edc7f1e4c602bed4c5659696d635b',
-          profile: 'C:\\Users\\Administrator\\.ohos\\config\\default_musicfreeOH_XYLRN15dF8Z2SyIWfA2NhivHZ0C7uCkyZAoqD9pj5Uw=.p7b',
+          keyPassword: '0000001b148cc748a8305cb39e490a8c9bf452f94436779653841fc93cbd9853bde1c1a6b2b6f2d70911ec',
+          profile: 'C:\\Users\\Administrator\\.ohos\\config\\musicfreeOH_hicar.p7b',
           signAlg: 'SHA256withECDSA',
-          storeFile: 'C:\\Users\\Administrator\\.ohos\\config\\default_musicfreeOH_XYLRN15dF8Z2SyIWfA2NhivHZ0C7uCkyZAoqD9pj5Uw=.p12',
-          storePassword: '0000001a57ccd9a0d3bc32a260a0bdbac35cfdd4a1f1c6659da00f0edc7f1e4c602bed4c5659696d635b',
+          storeFile: 'C:\\Users\\Administrator\\.ohos\\config\\musicfreeOH_hicar.p12',
+          storePassword: '0000001b148cc748a8305cb39e490a8c9bf452f94436779653841fc93cbd9853bde1c1a6b2b6f2d70911ec',
+        },
+      },
+      {
+        // HiCar-咪咕备用包名 cn.migu.music 的调试签名（独立材料副本 musicfreeOH_migu.*）
+        name: 'migu',
+        type: 'HarmonyOS',
+        material: {
+          certpath: 'C:\\Users\\Administrator\\.ohos\\config\\musicfreeOH_migu.cer',
+          keyAlias: 'debugKey',
+          keyPassword: '0000001bf639acc3beb461a9338d9fe1bb59898c119148e355f191d9fdc75898c68d37f47f9ed09c8581bc',
+          profile: 'C:\\Users\\Administrator\\.ohos\\config\\musicfreeOH_migu.p7b',
+          signAlg: 'SHA256withECDSA',
+          storeFile: 'C:\\Users\\Administrator\\.ohos\\config\\musicfreeOH_migu.p12',
+          storePassword: '0000001bf639acc3beb461a9338d9fe1bb59898c119148e355f191d9fdc75898c68d37f47f9ed09c8581bc',
         },
       },
     ],
     products: [
       {
         name: 'default',
-        // 包名切换：HiCar 版（com.dragon.read.next）用 'hicar'，原版（com.crazypig321.musicfreeoh）用 'default'
+        // 包名三选一切换：原版 'default' / HiCar-番茄 'hicar' / HiCar-咪咕备用 'migu'
         signingConfig: 'default',
         targetSdkVersion: '26.0.0',
         compatibleSdkVersion: '6.1.0(23)',
