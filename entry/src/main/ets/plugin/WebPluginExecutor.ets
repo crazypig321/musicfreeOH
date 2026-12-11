@@ -234,10 +234,16 @@ export class WebPluginExecutor implements IPluginExecutor {
     try {
       const headers: rcp.RequestHeaders = {};
       const rec = JsonUtil.parseRecord(headersJson);
+      let noRedirect = false;
       if (rec !== null) {
         for (const k of Object.keys(rec)) {
           const v = rec[k];
           if (typeof v === 'string') {
+            // 插件内部标记头：本请求关闭 rcp 自动重定向（插件需读取 302 Location，如华为音乐短链解析）
+            if (k.toLowerCase() === 'x-mf-no-redirect') {
+              noRedirect = v === '1' || v === 'true';
+              continue;
+            }
             headers[k] = v;
           }
         }
@@ -253,9 +259,11 @@ export class WebPluginExecutor implements IPluginExecutor {
         }
         content = buf;
       }
-      const config: rcp.Configuration = {
-        transfer: { timeout: { connectMs: timeoutMs, transferMs: timeoutMs } }
-      };
+      const transfer: rcp.TransferConfiguration = { timeout: { connectMs: timeoutMs, transferMs: timeoutMs } };
+      if (noRedirect) {
+        transfer.autoRedirect = false;
+      }
+      const config: rcp.Configuration = { transfer: transfer };
       const req = new rcp.Request(url, method, headers, content, undefined, undefined, config);
       const resp = await HttpClient.getSession().fetch(req);
       status = resp.statusCode;
