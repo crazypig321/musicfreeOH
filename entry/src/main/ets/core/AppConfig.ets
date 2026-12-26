@@ -34,6 +34,7 @@ export class ConfigKeys {
   static readonly TRY_CHANGE_SOURCE_WHEN_PLAY_FAIL = 'basic.tryChangeSourceWhenPlayFail';
   static readonly LYRIC_AUTO_SEARCH_LYRIC = 'lyric.autoSearchLyric';
   static readonly LYRIC_FONT_SIZE = 'lyric.fontSize';
+  static readonly LYRIC_ALIGNMENT = 'lyric.alignment';
   static readonly LYRIC_SHOW_TRANSLATION = 'lyric.showTranslation';
   static readonly LYRIC_SHOW_ROMANIZATION = 'lyric.showRomanization';
   static readonly FLOAT_LYRIC_ENABLED = 'floatLyric.enabled';
@@ -301,6 +302,12 @@ export class AppConfig {
   getLyricFontSize(): number {
     const v = this.getNumber(ConfigKeys.LYRIC_FONT_SIZE, 1);
     return v >= 0 && v <= 3 ? v : 1;
+  }
+
+  /** 歌词对齐方式：left / center / right（默认居中） */
+  getLyricAlignment(): string {
+    const v = this.getString(ConfigKeys.LYRIC_ALIGNMENT, 'center');
+    return v === 'left' || v === 'right' ? v : 'center';
   }
 
   /** 歌词翻译显示开关（默认开启） */

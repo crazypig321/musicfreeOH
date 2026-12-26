@@ -40,6 +40,7 @@ import { contentMaxWidthVp, isLandscapeLayout as isLandscapeBreakpoint, sheetPre
 import { CommonBlur, CommonLoading } from '../view/CommonCom';
 import { showUiToast, formatDuration, sliderImmersiveModifier, sheetImmersiveModifier } from '../utils/UiUtils';
 import { hdsEffect } from '@kit.UIDesignKit';
+import { MenuOptionEntry, OptionsMenuBuilder } from '../view/OptionsMenu';
 
 /** 歌词字体大小档位标签与缩放（下标对应 appConfig lyric.fontSize） */
 const LYRIC_FONT_LABELS: Array<string> = ['小', '标准', '大', '特大'];
@@ -118,6 +119,10 @@ export struct PlayerPage {
   @Local showRomanization: boolean = appConfig.getLyricShowRomanization();
   /** 歌词字体大小档位（0 小 / 1 标准 / 2 大 / 3 特大，持久化） */
   @Local lyricFontIndex: number = appConfig.getLyricFontSize();
+  /** 歌词对齐方式：left / center / right（默认居中，持久化） */
+  @Local lyricAlignment: string = appConfig.getLyricAlignment();
+  /** 歌词对齐菜单开关（bindMenu isShow） */
+  @Local showLyricAlignMenu: boolean = false;
   /** 歌词模式（点击封面或左滑进入，歌词区右滑返回封面） */
   @Local showLyric: boolean = false;
   /** 当前激活的半模态（0=无） */
@@ -1366,6 +1371,7 @@ export struct PlayerPage {
           showRomanization: this.showRomanization,
           hasRomanization: this.hasRomanization,
           lyricOffset: lyricManager.offset,
+          lyricAlignment: this.lyricAlignment,
           onSeek: (time: number): void => {
             trackPlayer.seekTo(time);
           },
@@ -1670,7 +1676,44 @@ export struct PlayerPage {
     .margin({ top: this.compactGap(25) })
   }
 
-  /** 歌词「更多」半模态：复制歌词 / 编辑歌词 / 悬浮歌词设置 */
+  /** 歌词对齐菜单项（当前选中项带勾选图标） */
+  private lyricAlignEntries(): Array<MenuOptionEntry> {
+    const entries: Array<MenuOptionEntry> = [
+      new MenuOptionEntry('left', '左对齐', this.lyricAlignment === 'left'),
+      new MenuOptionEntry('center', '中间对齐', this.lyricAlignment === 'center'),
+      new MenuOptionEntry('right', '右对齐', this.lyricAlignment === 'right')
+    ];
+    return entries;
+  }
+
+  /** 歌词对齐菜单 */
+  @Builder
+  private lyricAlignMenu(): void {
+    OptionsMenuBuilder(this.lyricAlignEntries(), (value: string): void => {
+      // 先收起菜单再改对齐状态：避免状态刷新时 bindMenu 的 isShow 仍为 true 导致菜单再次弹出
+      this.showLyricAlignMenu = false;
+      this.applyLyricAlignment(value);
+    })
+  }
+
+  /** 应用歌词对齐方式并持久化 */
+  private applyLyricAlignment(value: string): void {
+    this.lyricAlignment = value;
+    appConfig.setConfig(ConfigKeys.LYRIC_ALIGNMENT, value);
+  }
+
+  /** 当前歌词对齐方式文案 */
+  private lyricAlignLabel(): string {
+    if (this.lyricAlignment === 'left') {
+      return '左对齐';
+    }
+    if (this.lyricAlignment === 'right') {
+      return '右对齐';
+    }
+    return '中间对齐';
+  }
+
+  /** 歌词「更多」半模态：复制歌词 / 编辑歌词 / 歌词对齐 / 悬浮歌词设置 */
   @Builder
   LyricMoreSheetBuilder() {
     Column() {
@@ -1699,6 +1742,36 @@ export struct PlayerPage {
             })
           }.ListItemStyle()
         }, (item: LyricAction) => item.label)
+
+        // 歌词对齐：右侧菜单（左对齐 / 中间对齐 / 右对齐，选中项带勾选）
+        ListItem() {
+          Row({ space: 12 }) {
+            SymbolGlyph($r('sys.symbol.line_3_horizontal'))
+              .fontSize(20)
+              .fontColor([$r('sys.color.icon_secondary')])
+            Text('歌词对齐')
+              .fontSize(15)
+              .fontColor($r('sys.color.font_primary'))
+              .layoutWeight(1)
+            Text(this.lyricAlignLabel())
+              .fontSize(13)
+              .fontColor($r('sys.color.font_tertiary'))
+            SymbolGlyph($r('sys.symbol.chevron_right'))
+              .fontSize(14)
+              .fontColor([$r('sys.color.icon_tertiary')])
+          }
+          .width('100%')
+          .height(48)
+          .onClick(() => {
+            this.showLyricAlignMenu = true;
+          })
+          .bindMenu(this.showLyricAlignMenu, this.lyricAlignMenu, {
+            placement: Placement.BottomRight,
+            onDisappear: (): void => {
+              this.showLyricAlignMenu = false;
+            }
+          })
+        }.ListItemStyle()
 
         // 桌面歌词开关
         ListItem() {

@@ -29,6 +29,8 @@ export struct LyricView {
   @Param hasRomanization: boolean = false;
   /** 歌词时间偏移（秒），定位时从播放进度中扣除 */
   @Param lyricOffset: number = 0;
+  /** 歌词对齐方式：left / center / right（默认居中） */
+  @Param lyricAlignment: string = 'center';
 
   /** seek 回调（秒） */
   @Event onSeek: (time: number) => void = () => {};
@@ -384,6 +386,28 @@ export struct LyricView {
     }
   }
 
+  /** 歌词对齐方式 → 文本对齐 */
+  private textAlignValue(): TextAlign {
+    if (this.lyricAlignment === 'left') {
+      return TextAlign.Start;
+    }
+    if (this.lyricAlignment === 'right') {
+      return TextAlign.End;
+    }
+    return TextAlign.Center;
+  }
+
+  /** 歌词对齐方式 → 容器水平对齐（逐字扫光行跟随对齐） */
+  private horizontalAlignValue(): HorizontalAlign {
+    if (this.lyricAlignment === 'left') {
+      return HorizontalAlign.Start;
+    }
+    if (this.lyricAlignment === 'right') {
+      return HorizontalAlign.End;
+    }
+    return HorizontalAlign.Center;
+  }
+
   build() {
     if (this.lyrics.length === 0) {
       Column() {
@@ -424,13 +448,14 @@ export struct LyricView {
                       }, (rowText: string, rowIdx: number) => rowIdx.toString() + '_' + rowText)
                     }
                     .width('100%')
-                    .alignItems(HorizontalAlign.Center)
+                    .alignItems(this.horizontalAlignValue())
                   } else {
                     Text(item.lrc)
                       .fontSize(Math.round(20 * this.fontScale))
                       .fontWeight(FontWeight.Bold)
                       .fontColor(this.highlightColor)
-                      .textAlign(TextAlign.Center)
+                      .width('100%')
+                      .textAlign(this.textAlignValue())
                       .maxLines(2)
                       .textOverflow({ overflow: TextOverflow.Ellipsis })
                       .animation({ duration: 400, curve: Curve.EaseOut })
@@ -439,7 +464,8 @@ export struct LyricView {
                   Text(item.lrc)
                     .fontSize(Math.round(16 * this.fontScale))
                     .fontColor($r('sys.color.font_secondary'))
-                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                    .textAlign(this.textAlignValue())
                     .maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .animation({ duration: 400, curve: Curve.EaseOut })
@@ -450,7 +476,8 @@ export struct LyricView {
                       ? Math.round(14 * this.fontScale) : Math.round(12 * this.fontScale))
                     .fontColor(index === this.currentIndex
                       ? $r('sys.color.font_secondary') : $r('sys.color.font_tertiary'))
-                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                    .textAlign(this.textAlignValue())
                     .maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .animation({ duration: 400, curve: Curve.EaseOut })
@@ -461,14 +488,15 @@ export struct LyricView {
                       ? Math.round(13 * this.fontScale) : Math.round(11 * this.fontScale))
                     .fontColor(index === this.currentIndex
                       ? $r('sys.color.font_secondary') : $r('sys.color.font_tertiary'))
-                    .textAlign(TextAlign.Center)
+                    .width('100%')
+                    .textAlign(this.textAlignValue())
                     .maxLines(2)
                     .textOverflow({ overflow: TextOverflow.Ellipsis })
                     .animation({ duration: 400, curve: Curve.EaseOut })
                 }
               }
               .width('100%')
-              .alignItems(HorizontalAlign.Center)
+              .alignItems(this.horizontalAlignValue())
               // 高亮行间距呼吸 + 非高亮行整体缩小，均随弹簧曲线过渡
               .padding({
                 top: index === this.currentIndex ? 14 : 8,
