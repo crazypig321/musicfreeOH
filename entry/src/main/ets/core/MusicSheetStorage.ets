@@ -99,6 +99,16 @@ export class MusicSheetStorage {
     MusicSheetStorage.removeData(sheetId);
   }
 
+  /** 导出某个数据域的全部原始键值（恢复失败回滚用） */
+  static exportStoreData(key: string): Record<string, string> {
+    return MusicSheetStorage.storeOf(key).exportData();
+  }
+
+  /** 按原始键值整体覆盖恢复数据域（恢复失败回滚用） */
+  static importStoreData(key: string, data: Record<string, string>): void {
+    MusicSheetStorage.storeOf(key).importData(data);
+  }
+
   /** 设置歌单元信息 */
   static setSheetMeta(sheetId: string, key: string, value: string): void {
     MusicSheetStorage.storeOf(sheetId).set('meta.' + key, value);

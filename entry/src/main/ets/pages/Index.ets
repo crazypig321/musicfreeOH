@@ -43,6 +43,8 @@ import { AppMeta } from '../core/AppMeta';
 import { appConfig } from '../core/AppConfig';
 import { ChangelogSheet } from '../view/ChangelogSheet';
 import { PaySupport } from '../view/PaySuport';
+import { NavPathUtils } from '../utils/NavPathUtils';
+import { ROUTE_PLAY_SETTING } from '../common/model/NavModels';
 
 @Entry
 @ComponentV2
@@ -53,6 +55,9 @@ struct Index {
   private sideTabsController: TabsController = new TabsController();
   /** 升级后首次冷启动自动弹出的更新日志半模态 */
   @Local showChangelogSheet: boolean = false;
+  /** 移动网络播放被禁止提示条（带「去设置」按钮） */
+  @Local cellularToastVisible: boolean = false;
+  private cellularToastTimer: number = -1;
 
   aboutToAppear(): void {
     // 播放页覆盖层初始平移到屏幕外（此时 UIContext 尚未初始化，用 densityPixels 换算 vp）
@@ -72,11 +77,7 @@ struct Index {
       this.dataDialog.close();
     });
     trackPlayer.onCellularForbidden(() => {
-      try {
-        this.getUIContext().getPromptAction().showToast({ message: '移动网络下播放已被禁止', duration: 2000 });
-      } catch (error) {
-        // TODO: Implement error handling.
-      }
+      this.showCellularToast();
     });
     // 「我的、设置页面显示样式」切换后 tab 列表增删/重排：回到首页 tab，避免选中索引越界
     appState.tabStyleChanged.on('changed', (): void => {
@@ -93,6 +94,31 @@ struct Index {
       }
     });
     this.initApp();
+  }
+
+  /** 移动网络播放被禁止：显示带「去设置」入口的提示条（4 秒后自动消失，连续触发先关旧的） */
+  private showCellularToast(): void {
+    this.cellularToastVisible = true;
+    if (this.cellularToastTimer !== -1) {
+      clearTimeout(this.cellularToastTimer);
+    }
+    this.cellularToastTimer = setTimeout(() => {
+      this.cellularToastVisible = false;
+      this.cellularToastTimer = -1;
+    }, 4000);
+  }
+
+  /** 点击提示条「去设置」：收起提示并跳转到播放设置页（使用移动网络播放开关所在页） */
+  private openCellularPlaySetting(): void {
+    if (this.cellularToastTimer !== -1) {
+      clearTimeout(this.cellularToastTimer);
+      this.cellularToastTimer = -1;
+    }
+    this.cellularToastVisible = false;
+    if (playerAnim.isExpand || playerAnim.isAnimating) {
+      PlayerExpandAnimController.collapse();
+    }
+    NavPathUtils.push(ROUTE_PLAY_SETTING);
   }
 
   private async initApp(): Promise<void> {
@@ -239,6 +265,38 @@ struct Index {
         .opacity(playerAnim.coverOpacity)
         .hitTestBehavior(HitTestMode.None)
         .draggable(false)
+
+      // 移动网络播放被禁止提示条（带「去设置」按钮，替代普通 Toast）
+      if (this.cellularToastVisible) {
+        Column() {
+          Row({ space: 8 }) {
+            Text('已关闭移动网络播放，可在设置中开启')
+              .fontSize(14)
+              .fontColor($r('sys.color.font_primary'))
+              .layoutWeight(1)
+            Button('去设置')
+              .fontSize(14)
+              .fontColor(Color.White)
+              .backgroundColor(appState.accentColor)
+              .height(32)
+              .padding({ left: 14, right: 14 })
+              .borderRadius(16)
+              .onClick(() => {
+                this.openCellularPlaySetting();
+              })
+          }
+          .width('92%')
+          .padding({ left: 16, right: 10, top: 10, bottom: 10 })
+          .backgroundColor($r('sys.color.comp_background_primary'))
+          .borderRadius(14)
+          .shadow({ radius: 16, color: 'rgba(0,0,0,0.18)', offsetY: 4 })
+        }
+        .width('100%')
+        .height('100%')
+        .justifyContent(FlexAlign.End)
+        .padding({ bottom: 110 })
+        .hitTestBehavior(HitTestMode.Transparent)
+      }
     }
     .width('100%')
     .height('100%')

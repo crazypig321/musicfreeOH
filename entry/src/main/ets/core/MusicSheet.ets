@@ -41,6 +41,23 @@ export class SheetBasePatch {
   createAt: number = -1;
 }
 
+/** 歌单恢复结果统计（合并 / 新建 / 新增曲目数） */
+export class SheetResumeResult {
+  created: number = 0;
+  merged: number = 0;
+  musicAdded: number = 0;
+}
+
+/** 单个备份歌单的恢复落点（新建或合入已有歌单） */
+class SheetRestoreTarget {
+  summary: SheetItem = new SheetItem();
+  sorted: SortedMusicList = new SortedMusicList([]);
+  isNew: boolean = false;
+  addedCount: number = 0;
+  changed: boolean = false;
+  sortType: SortType = SortType.None;
+}
+
 /** 歌单备份条目 */
 export class SheetBackupEntry {
   sheet: SheetItem = new SheetItem();
@@ -402,84 +419,242 @@ export class MusicSheet {
     return result;
   }
 
-  /** 恢复单个歌单：同名歌单合并（歌曲按 platform+id 去重），否则新建 */
-  private resumeSheetEntry(entry: SheetBackupEntry, existsSheetIdMap: Map<string, string>): Promise<void> {
-    const existingId = existsSheetIdMap.get(entry.sheet.title);
-    if (existingId !== undefined) {
-      return this.addMusic(existingId, entry.musicList);
+  /** 恢复歌单：按备份原 id 优先、唯一同名兜底合入已有歌单（沿用原 id 防重复恢复越恢复越多），
+   *  其余新建（尽量沿用原 id）；全部落点先纯计算再按「歌单 store → 索引」写盘，失败按原字节回滚；
+   *  返回新建 / 合并数量供调用方提示 */
+  resumeSheets(sheets: Array<SheetBackupEntry>, _resumeMode: ResumeMode): Promise<SheetResumeResult> {
+    try {
+      return Promise.resolve(this.restoreSheetsAtomic(sheets.slice()));
+    } catch (e) {
+      const err = e instanceof Error ? e : new Error('恢复歌单失败');
+      return Promise.reject(err);
     }
-    return this.addSheet(entry.sheet.title).then((newSheetId: string): Promise<void> => {
-      existsSheetIdMap.set(entry.sheet.title, newSheetId);
-      return this.addMusic(newSheetId, entry.musicList);
-    });
   }
 
-  /** 恢复歌单 */
-  resumeSheets(sheets: Array<SheetBackupEntry>, resumeMode: ResumeMode): Promise<void> {
-    const task = (): Promise<void> => {
-      if (resumeMode === ResumeMode.Append) {
-        // 同名歌单去重：合并进本地已有歌单（备份内同标题歌单也只落一份）
-        const existsSheetIdMap: Map<string, string> = new Map();
-        for (const it of this.sheets) {
-          existsSheetIdMap.set(it.title, it.id);
-        }
-        let chain: Promise<void> = Promise.resolve();
-        for (let i = sheets.length - 1; i >= 0; --i) {
-          const idx = i;
-          chain = chain.then((): Promise<void> => {
-            return this.resumeSheetEntry(sheets[idx], existsSheetIdMap);
-          });
-        }
-        return chain;
+  private restoreSheetsAtomic(backupList: Array<SheetBackupEntry>): SheetResumeResult {
+    const result = new SheetResumeResult();
+    const now = Date.now();
+    const existing: Array<SheetItem> = this.sheets.slice();
+
+    // 1. 认领已有歌单：第一轮按备份原 id，第二轮按唯一同名（已认领的不再参与，避免按名字抢占）
+    const claimedByEntry: Map<SheetBackupEntry, SheetItem> = new Map<SheetBackupEntry, SheetItem>();
+    const claimedIds: Set<string> = new Set<string>();
+    for (const entry of backupList) {
+      const entryId = entry.sheet.id;
+      if (entryId.length === 0) {
+        continue;
       }
-      // 分离默认歌单
-      let defaultSheetIndex = -1;
-      for (let i = 0; i < sheets.length; ++i) {
-        if (sheets[i].sheet.id === this.defaultSheet.id) {
-          defaultSheetIndex = i;
+      for (const ex of existing) {
+        if (ex.id === entryId && !claimedIds.has(ex.id)) {
+          claimedByEntry.set(entry, ex);
+          claimedIds.add(ex.id);
           break;
         }
       }
-      let exportedDefaultSheet: SheetBackupEntry | null = null;
-      if (defaultSheetIndex !== -1) {
-        const removed = sheets.splice(defaultSheetIndex, 1);
-        exportedDefaultSheet = removed[0];
+    }
+    for (const entry of backupList) {
+      if (claimedByEntry.has(entry)) {
+        continue;
       }
-      const defaultMusic: Array<MusicItem> =
-        exportedDefaultSheet !== null ? exportedDefaultSheet.musicList : [];
-      let chain: Promise<void> = this.addMusic(this.defaultSheet.id, defaultMusic);
-      if (resumeMode === ResumeMode.OverwriteDefault) {
-        const existsSheetIdMap: Map<string, string> = new Map();
-        for (const it of this.sheets) {
-          existsSheetIdMap.set(it.title, it.id);
+      const title = entry.sheet.title.trim();
+      if (title.length === 0) {
+        continue;
+      }
+      let matched: SheetItem | null = null;
+      let sameTitleCount = 0;
+      for (const ex of existing) {
+        if (claimedIds.has(ex.id)) {
+          continue;
         }
-        for (let i = sheets.length - 1; i >= 0; --i) {
-          const idx = i;
-          chain = chain.then((): Promise<void> => {
-            return this.resumeSheetEntry(sheets[idx], existsSheetIdMap);
-          });
-        }
-      } else {
-        const existsSheetIdMap: Map<string, string> = new Map();
-        for (const it of this.sheets) {
-          existsSheetIdMap.set(it.title, it.id);
-        }
-        for (let i = sheets.length - 1; i >= 0; --i) {
-          const idx = i;
-          chain = chain.then((): Promise<void> => {
-            const existingId = existsSheetIdMap.get(sheets[idx].sheet.title);
-            if (existingId !== undefined) {
-              return this.addMusic(existingId, sheets[idx].musicList);
-            }
-            return this.addSheet(sheets[idx].sheet.title).then((newSheetId: string): Promise<void> => {
-              return this.addMusic(newSheetId, sheets[idx].musicList);
-            });
-          });
+        if (ex.title.trim() === title) {
+          matched = ex;
+          sameTitleCount++;
         }
       }
-      return chain;
-    };
-    return task();
+      if (sameTitleCount === 1 && matched !== null) {
+        claimedByEntry.set(entry, matched);
+        claimedIds.add(matched.id);
+      }
+    }
+
+    // 2. 落点规划：合入的构造合并后的新列表（不修改现有内存态），新建的尽量沿用原 id
+    const usedIds: Set<string> = new Set<string>();
+    for (const ex of existing) {
+      usedIds.add(ex.id);
+    }
+    const targets: Array<SheetRestoreTarget> = [];
+    for (const entry of backupList) {
+      const claimed = claimedByEntry.get(entry);
+      if (claimed !== undefined) {
+        const currentList = this.musicListMap.get(claimed.id);
+        const baseItems: Array<MusicItem> = currentList !== undefined ? currentList.musicList.slice() : [];
+        const baseSortType = currentList !== undefined ? currentList.currentSortType : SortType.None;
+        const sorted = new SortedMusicList(baseItems, baseSortType);
+        const added = sorted.add(MusicSheet.tagRestoreItems(entry.musicList, now));
+        const summary = MusicSheet.cloneSheetItem(claimed);
+        summary.worksNum = sorted.length;
+        const first = sorted.at(0);
+        if (!summary.coverImg.startsWith('file://') && first !== null) {
+          summary.coverImg = first.artwork;
+        }
+        const target = new SheetRestoreTarget();
+        target.summary = summary;
+        target.sorted = sorted;
+        target.isNew = false;
+        target.addedCount = added;
+        target.changed = added > 0;
+        targets.push(target);
+        result.merged++;
+        result.musicAdded += added;
+        continue;
+      }
+      // 新建歌单
+      const newId = this.pickRestoreSheetId(entry.sheet.id, usedIds);
+      usedIds.add(newId);
+      const defaultSortType =
+        MusicSheetStorage.sortTypeFromStr(appConfig.getMusicOrderInLocalSheet());
+      const sorted = new SortedMusicList([], defaultSortType);
+      const added = sorted.add(MusicSheet.tagRestoreItems(entry.musicList, now));
+      const summary = new SheetItem();
+      summary.id = newId;
+      summary.platform = LOCAL_PLUGIN_PLATFORM;
+      summary.title = entry.sheet.title;
+      summary.description = entry.sheet.description;
+      summary.createAt = entry.sheet.createAt > 0 ? entry.sheet.createAt : now;
+      summary.worksNum = sorted.length;
+      const first = sorted.at(0);
+      summary.coverImg = first !== null ? first.artwork : '';
+      const target = new SheetRestoreTarget();
+      target.summary = summary;
+      target.sorted = sorted;
+      target.isNew = true;
+      target.addedCount = added;
+      target.changed = true;
+      target.sortType = defaultSortType;
+      targets.push(target);
+      result.created++;
+      result.musicAdded += added;
+    }
+
+    // 3. 组装新歌单列表：默认歌单居首 → 新建块（备份顺序）→ 其余现有歌单
+    const updatedById: Map<string, SheetRestoreTarget> = new Map<string, SheetRestoreTarget>();
+    for (const target of targets) {
+      updatedById.set(target.summary.id, target);
+    }
+    const nextSheets: Array<SheetItem> = [];
+    let defaultExisting: SheetItem | null = null;
+    for (const ex of existing) {
+      if (ex.id === this.defaultSheet.id) {
+        defaultExisting = ex;
+        break;
+      }
+    }
+    if (defaultExisting !== null) {
+      const defaultTarget = updatedById.get(defaultExisting.id);
+      nextSheets.push(defaultTarget !== undefined ? defaultTarget.summary : defaultExisting);
+    } else {
+      nextSheets.push(MusicSheet.cloneSheetItem(this.defaultSheet));
+    }
+    for (const target of targets) {
+      if (target.isNew) {
+        nextSheets.push(target.summary);
+      }
+    }
+    for (const ex of existing) {
+      if (ex.id === this.defaultSheet.id) {
+        continue;
+      }
+      const target = updatedById.get(ex.id);
+      nextSheets.push(target !== undefined ? target.summary : ex);
+    }
+
+    // 4. 原子写盘：先快照受影响 store 原字节，写歌单数据再写索引（提交点），失败整体回滚
+    const snapshots: Record<string, Record<string, string>> = {};
+    snapshots['music-sheets'] = MusicSheetStorage.exportStoreData('music-sheets');
+    const touchedIds: Array<string> = [];
+    for (const target of targets) {
+      if (!target.changed && !target.isNew) {
+        continue;
+      }
+      touchedIds.push(target.summary.id);
+      snapshots[target.summary.id] = MusicSheetStorage.exportStoreData(target.summary.id);
+    }
+    try {
+      for (const target of targets) {
+        if (!target.changed && !target.isNew) {
+          continue;
+        }
+        if (target.isNew) {
+          // 复用 id 时清掉可能残留的孤儿数据与排序元信息
+          MusicSheetStorage.removeMusicList(target.summary.id);
+        }
+        MusicSheetStorage.setMusicList(target.summary.id, target.sorted.musicList);
+        if (target.isNew && target.sortType !== SortType.None) {
+          MusicSheetStorage.setSheetMeta(target.summary.id, 'sort', target.sortType);
+        }
+      }
+      MusicSheetStorage.setSheets(nextSheets);
+    } catch (e) {
+      for (const key of Object.keys(snapshots)) {
+        try {
+          MusicSheetStorage.importStoreData(key, snapshots[key]);
+        } catch (rollbackErr) {
+          // 回滚失败已无从补救，保留原始异常
+        }
+      }
+      throw e instanceof Error ? e : new Error('恢复歌单失败');
+    }
+
+    // 5. 提交内存态并通知 UI
+    this.sheets = nextSheets;
+    for (const target of targets) {
+      if (!target.changed && !target.isNew) {
+        continue;
+      }
+      this.musicListMap.set(target.summary.id, target.sorted);
+      this.emitMusicListUpdated(target.summary.id, 'length');
+      this.emitSheetBasicUpdated(target.summary.id);
+    }
+    return result;
+  }
+
+  /** 新建歌单 id：备份原 id 格式安全且未被占用时沿用，否则生成新 id（循环避让已占用） */
+  private pickRestoreSheetId(preferred: string, usedIds: Set<string>): string {
+    const reusable = /^[A-Za-z0-9_-]{1,64}$/.test(preferred);
+    if (reusable && !usedIds.has(preferred)) {
+      return preferred;
+    }
+    let id = CryptoUtil.nanoid();
+    while (usedIds.has(id)) {
+      id = CryptoUtil.nanoid();
+    }
+    return id;
+  }
+
+  private static cloneSheetItem(s: SheetItem): SheetItem {
+    const copy = new SheetItem();
+    copy.id = s.id;
+    copy.platform = s.platform;
+    copy.title = s.title;
+    copy.artist = s.artist;
+    copy.coverImg = s.coverImg;
+    copy.artwork = s.artwork;
+    copy.description = s.description;
+    copy.worksNum = s.worksNum;
+    copy.createAt = s.createAt;
+    copy.extras = JsonUtil.cloneRecord(s.extras);
+    return copy;
+  }
+
+  private static tagRestoreItems(rawItems: Array<MusicItem>, now: number): Array<MusicItem> {
+    const tagged: Array<MusicItem> = [];
+    for (let index = 0; index < rawItems.length; ++index) {
+      const it = rawItems[index].clone();
+      it.timeStamp = now;
+      it.sortIndex = rawItems.length - index;
+      tagged.push(it);
+    }
+    return tagged;
   }
 
   /** 在全部歌单中查找同曲目的封面（本地音乐重建封面回填用）；优先网络封面，未找到返回空串 */

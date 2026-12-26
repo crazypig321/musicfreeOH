@@ -1,6 +1,6 @@
 import { JsonUtil, JsonRecord } from '../utils/JsonUtil';
 import { ResumeMode } from '../common/Consts';
-import { musicSheet, SheetBackupEntry, backupEntriesFromRecord } from './MusicSheet';
+import { musicSheet, SheetBackupEntry, SheetResumeResult, backupEntriesFromRecord } from './MusicSheet';
 import { pluginManager } from '../plugin/PluginManager';
 import { Plugin } from '../plugin/Plugin';
 import { Subscriptions } from '../plugin/Subscriptions';
@@ -113,7 +113,7 @@ export class Backup {
    * - 插件：同源且本地版本更高则忽略；本地插件源码重新安装（同 hash 去重）
    * - 歌单：按 resumeMode 合并
    */
-  static async resume(raw: string, resumeMode: ResumeMode = ResumeMode.Append): Promise<void> {
+  static async resume(raw: string, resumeMode: ResumeMode = ResumeMode.Append): Promise<SheetResumeResult> {
     let obj = JsonUtil.parseRecord(raw);
     if (obj === null) {
       throw new Error('备份文件格式无效');
@@ -125,10 +125,11 @@ export class Backup {
       }
       obj = converted;
     }
-    await Backup.resumeFromRecord(obj, resumeMode);
+    return await Backup.resumeFromRecord(obj, resumeMode);
   }
 
-  private static async resumeFromRecord(obj: JsonRecord, resumeMode: ResumeMode): Promise<void> {
+  private static async resumeFromRecord(obj: JsonRecord,
+    resumeMode: ResumeMode): Promise<SheetResumeResult> {
     const validPlugins = pluginManager.getPlugins();
 
     const resumePluginTasks: Array<Promise<void>> = [];
@@ -198,7 +199,7 @@ export class Backup {
     }
 
     const entries: Array<SheetBackupEntry> = backupEntriesFromRecord(obj['musicSheets']);
-    const resumeMusicSheets: Promise<void> = musicSheet.resumeSheets(entries, resumeMode);
+    const resumeMusicSheets: Promise<SheetResumeResult> = musicSheet.resumeSheets(entries, resumeMode);
 
     // 设置参数（旧备份无此字段时跳过；不覆盖 WebDAV 账密）
     const settingsRec = JsonUtil.objToRecord(obj['appConfig']);
@@ -243,9 +244,11 @@ export class Backup {
       }
     }
 
-    await Promise.all(resumePluginTasks.concat([resumeMusicSheets]));
+    await Promise.all(resumePluginTasks);
+    const sheetResult: SheetResumeResult = await resumeMusicSheets;
     if (stageDir.length > 0) {
       FileUtils.removeDir(stageDir);
     }
+    return sheetResult;
   }
 }

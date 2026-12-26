@@ -2,7 +2,7 @@ import { EventEmitter, EventListenerFn } from '../common/EventBus';
 import { INTERNAL_SERIALIZE_KEY, SUPPORT_LOCAL_MEDIA_TYPE } from '../common/Consts';
 import { PathConst } from '../common/PathConst';
 import { JsonUtil, JsonRecord } from '../utils/JsonUtil';
-import { MusicItem, MediaSource, QualityKey, qualityFromStr } from '../common/model/MediaTypes';
+import { MusicItem, MediaSource, QualityKey, QUALITY_KEYS, qualityFromStr } from '../common/model/MediaTypes';
 import { MediaUtils } from '../utils/MediaUtils';
 import { FileUtils } from '../utils/FileUtils';
 import { Qualities } from '../utils/Qualities';
@@ -593,32 +593,56 @@ export class Downloader {
     // 任务间隔：错开各任务的启动时刻，避免集中请求音源接口
     await this.waitTaskInterval();
 
-    let url = musicItem.url;
+    let url = '';
     let headers: Record<string, string> = Downloader.collectHeaders(musicItem);
+    let resolvedQuality: QualityKey = 'standard';
 
     const plugin = pluginManager.getByName(musicItem.platform);
+    const qualityOrder = Qualities.getQualityOrder(
+      nextTask.quality ?? appConfig.getDefaultDownloadQuality(),
+      appConfig.getDownloadQualityOrder()
+    );
+    // 已下载文件音质：升级只取更高音质，不能用低音质换掉已下载的高音质
+    const ownedQuality = Downloader.ownedQualityOf(musicItem);
 
     try {
+      let source: MediaSource | null = null;
       if (plugin !== null) {
-        const qualityOrder = Qualities.getQualityOrder(
-          nextTask.quality ?? appConfig.getDefaultDownloadQuality(),
-          appConfig.getDownloadQualityOrder()
-        );
-        let data: MediaSource | null = null;
         for (const quality of qualityOrder) {
+          if (!Downloader.isQualityUpgrade(ownedQuality, quality)) {
+            continue;
+          }
           try {
             const src = await plugin.methods.getMediaSource(musicItem, quality, 1, true);
             if (src === null || src.url.length === 0) {
               continue;
             }
-            data = src;
+            // 插件可能声明实际给的是另一档音质，拿到后再比一次
+            const actualQuality: QualityKey = src.quality.length > 0 ? src.quality : quality;
+            if (!Downloader.isQualityUpgrade(ownedQuality, actualQuality)) {
+              continue;
+            }
+            source = src;
+            resolvedQuality = actualQuality;
             break;
           } catch (e) {
+            // 跳过该档继续尝试
           }
         }
-        url = data === null ? url : data.url;
-        if (data !== null && Object.keys(data.headers).length > 0) {
-          headers = data.headers;
+      }
+      // 插件给不出地址时，回退歌曲自带直链（source[q]、qualities[q].url、顶层 url，同样遵守升级音质限制）
+      if (source === null) {
+        source = Downloader.resolveEmbeddedSource(musicItem, qualityOrder, ownedQuality);
+        if (source !== null) {
+          resolvedQuality = source.quality;
+        }
+      }
+      if (source !== null) {
+        url = source.url;
+        if (Object.keys(source.headers).length > 0) {
+          headers = source.headers;
+        } else if (source.userAgent.length > 0 && headers['User-Agent'] === undefined) {
+          headers['User-Agent'] = source.userAgent;
         }
       }
       if (url.length === 0) {
@@ -703,11 +727,12 @@ export class Downloader {
         } else {
           const localItem = musicItem.clone();
           const extras = JsonUtil.cloneRecord(musicItem.extras);
-          // 内部记录：本地路径 + 下载完成时间 + 来源歌单（已下载分组标签用）
+          // 内部记录：本地路径 + 下载完成时间 + 来源歌单（已下载分组标签用）+ 实际解析音质（升级音质不降级用）
           const internalRec: JsonRecord = {
             'localPath': targetDownloadPath,
             'downloadedAt': Date.now(),
-            'downloadOrigin': nextTask.originSheets
+            'downloadOrigin': nextTask.originSheets,
+            'downloadQuality': resolvedQuality
           };
           extras[INTERNAL_SERIALIZE_KEY] = internalRec;
           localItem.extras = extras;
@@ -770,6 +795,62 @@ export class Downloader {
     if (!outcome.ok) {
       Log.warn('下载后写入封面失败: ' + localItem.title);
     }
+  }
+
+  /** 已下载文件中记录的实际音质（无记录/旧版本无此字段返回 undefined） */
+  private static ownedQualityOf(musicItem: MusicItem): QualityKey | undefined {
+    const existing = downloadedSheet.isLocalMusic(musicItem);
+    if (existing === null) {
+      return undefined;
+    }
+    const rec = JsonUtil.objToRecord(existing.extras[INTERNAL_SERIALIZE_KEY]);
+    if (rec === null) {
+      return undefined;
+    }
+    const qualityStr = JsonUtil.recStr(rec, 'downloadQuality');
+    if (qualityStr.length === 0) {
+      return undefined;
+    }
+    return qualityFromStr(qualityStr, 'standard');
+  }
+
+  /** 该音质档是否比已下载文件更高（无已下载音质视为可下载） */
+  private static isQualityUpgrade(owned: QualityKey | undefined, quality: QualityKey): boolean {
+    if (owned === undefined) {
+      return true;
+    }
+    const ownedIdx = QUALITY_KEYS.indexOf(owned);
+    const qualityIdx = QUALITY_KEYS.indexOf(quality);
+    return qualityIdx > ownedIdx;
+  }
+
+  /** 插件给不出地址时使用歌曲自带直链：按音质顺序查 source[q]、qualities[q].url，最后顶层 url（standard） */
+  private static resolveEmbeddedSource(musicItem: MusicItem, qualityOrder: Array<QualityKey>,
+    owned: QualityKey | undefined): MediaSource | null {
+    for (const quality of qualityOrder) {
+      if (!Downloader.isQualityUpgrade(owned, quality)) {
+        continue;
+      }
+      const src = musicItem.source[quality];
+      if (src !== undefined && src.url.length > 0) {
+        return src;
+      }
+      const qRec = JsonUtil.recRecord(musicItem.qualities, quality);
+      const qUrl = qRec !== null ? JsonUtil.recStr(qRec, 'url') : '';
+      if (qUrl.length > 0) {
+        const ms = new MediaSource();
+        ms.url = qUrl;
+        ms.quality = quality;
+        return ms;
+      }
+    }
+    if (Downloader.isQualityUpgrade(owned, 'standard') && musicItem.url.length > 0) {
+      const ms = new MediaSource();
+      ms.url = musicItem.url;
+      ms.quality = 'standard';
+      return ms;
+    }
+    return null;
   }
 
   /** 记录的本地文件是否仍在磁盘上（无记录视为存活） */

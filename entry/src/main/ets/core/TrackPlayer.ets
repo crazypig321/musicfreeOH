@@ -527,10 +527,11 @@ export class TrackPlayer {
 
   // ---------------- 播放逻辑 ----------------
 
-  async play(musicItem?: MusicItem | null, forcePlay?: boolean): Promise<void> {
+  async play(musicItem?: MusicItem | null, forcePlay?: boolean, similarOnly?: boolean): Promise<void> {
     // 播放代数：本函数跨多个 await，快速切歌时旧请求凭代数整体作废，
     // 防止旧请求的引擎加载/状态写入覆盖新请求（错曲根因）
     const revision = ++this.playRevision;
+    const onlySimilar = similarOnly === true;
     try {
       if (musicItem === undefined || musicItem === null) {
         musicItem = this.currentMusicItem;
@@ -550,8 +551,8 @@ export class TrackPlayer {
         throw new Error(PlayFailReason.FORBID_CELLUAR_NETWORK_PLAY);
       }
 
-      // 2. 如果是当前正在播放的音频
-      if (this.isCurrentMusic(musicItem)) {
+      // 2. 如果是当前正在播放的音频（similarOnly 重发时强制重新走相似歌解析）
+      if (!onlySimilar && this.isCurrentMusic(musicItem)) {
         if (this.loadedMusic !== null &&
           MediaUtils.isSameMediaItem(this.loadedMusic, musicItem) &&
           this.loadedMusic.url.length > 0) {
@@ -607,7 +608,8 @@ export class TrackPlayer {
       //     id 为空的插件多首歌会共用 platform@ 键，此类歌曲不查 id 缓存（播放时回退 URL 键）
       let cachedUrl: string | null = null;
       let cachedQuality: QualityKey = 'standard';
-      if (musicItem.id.length > 0) {
+      // similarOnly：本插件给的地址已确认播不了，跳过缓存/插件/内嵌直链，只走相似歌兜底
+      if (!onlySimilar && musicItem.id.length > 0) {
         for (const quality of qualityOrder) {
           const hit = await audioCacheProxy.getCachedUrlForMediaId(musicItem.platform + '@' + musicItem.id + '@' + quality);
           if (hit !== null) {
@@ -624,7 +626,7 @@ export class TrackPlayer {
         Log.debug('缓存命中: ' + musicItem.title);
       }
       // 5.1 缓存未命中：调插件获取音源
-      if (source === null) {
+      if (source === null && !onlySimilar) {
         for (const quality of qualityOrder) {
           if (this.isCurrentMusic(musicItem)) {
             if (plugin !== null) {
@@ -653,7 +655,13 @@ export class TrackPlayer {
       if (!this.isCurrentMusic(musicItem)) {
         return;
       }
-      if (source === null) {
+      if (source === null && onlySimilar) {
+        // 5.2 similarOnly：只用相似歌兜底换源
+        source = await this.resolveSimilarSource(musicItem, qualityOrder);
+        if (source === null) {
+          throw new Error(PlayFailReason.INVALID_SOURCE);
+        }
+      } else if (source === null) {
         // 5.1 使用缓存过的源
         if (Object.keys(musicItem.source).length > 0) {
           for (const quality of qualityOrder) {
@@ -667,35 +675,8 @@ export class TrackPlayer {
         }
         // 5.2 没有源
         if (source === null && musicItem.url.length === 0) {
-          if (appConfig.getTryChangeSourceWhenPlayFail()) {
-            const similarMusic = await this.getSimilarMusic(musicItem);
-            if (similarMusic !== null) {
-              const similarMusicPlugin = pluginManager.getByMedia(similarMusic);
-              for (const quality of qualityOrder) {
-                if (this.isCurrentMusic(musicItem)) {
-                  if (similarMusicPlugin !== null) {
-                    try {
-                      const s = await similarMusicPlugin.methods.getMediaSource(similarMusic, quality);
-                      source = s === null ? null : s;
-                    } catch (e) {
-                      source = null;
-                    }
-                  } else {
-                    source = null;
-                  }
-                  if (source !== null) {
-                    this.setQualityInternal(quality);
-                    break;
-                  }
-                } else {
-                  return;
-                }
-              }
-            }
-            if (source === null) {
-              throw new Error(PlayFailReason.INVALID_SOURCE);
-            }
-          } else {
+          source = await this.resolveSimilarSource(musicItem, qualityOrder);
+          if (source === null) {
             throw new Error(PlayFailReason.INVALID_SOURCE);
           }
         } else if (source === null) {
@@ -735,10 +716,22 @@ export class TrackPlayer {
           }
         }
         if (freshSource === null || freshSource.url.length === 0) {
+          // 本插件重拉也拿不到可用源：开了换源且未走相似歌时，跳过本插件/直链只走相似歌再发一次
+          if (await this.trySimilarOnlyFallback(musicItem, revision, onlySimilar)) {
+            return;
+          }
           throw loadError;
         }
         const freshTrack = this.mergeTrackSource(musicItem, freshSource);
-        await this.setTrackSource(freshTrack, true, revision);
+        try {
+          await this.setTrackSource(freshTrack, true, revision);
+        } catch (freshErr) {
+          // 本插件给的地址仍播不了（重解析多半还是同一坏地址）：走相似歌兜底再发一次
+          if (await this.trySimilarOnlyFallback(musicItem, revision, onlySimilar)) {
+            return;
+          }
+          throw freshErr instanceof Error ? freshErr : loadError;
+        }
       }
 
       // 9. 获取补充信息
@@ -1417,6 +1410,61 @@ export class TrackPlayer {
       this.handlingPlayFail = false;
       await this.skipToNext();
     }
+  }
+
+  /** 相似歌兜底取源：开启「播放失败时尝试更换音源」时跨插件找相似歌并解析音源；
+   *  本地/已下载歌曲不换源（避免绕过流量闸联网），找不到返回 null */
+  private async resolveSimilarSource(musicItem: MusicItem,
+    qualityOrder: Array<QualityKey>): Promise<MediaSource | null> {
+    if (!appConfig.getTryChangeSourceWhenPlayFail() || TrackPlayer.isLocalPlaybackItem(musicItem)) {
+      return null;
+    }
+    const similarMusic = await this.getSimilarMusic(musicItem);
+    if (similarMusic === null) {
+      return null;
+    }
+    const similarMusicPlugin = pluginManager.getByMedia(similarMusic);
+    if (similarMusicPlugin === null) {
+      return null;
+    }
+    for (const quality of qualityOrder) {
+      if (!this.isCurrentMusic(musicItem)) {
+        return null;
+      }
+      try {
+        const s = await similarMusicPlugin.methods.getMediaSource(similarMusic, quality);
+        if (s !== null && s.url.length > 0) {
+          this.setQualityInternal(quality);
+          return s;
+        }
+      } catch (e) {
+        // 跳过该档继续尝试
+      }
+    }
+    return null;
+  }
+
+  /** 本插件地址已确认播不了时，清缓存并仅走相似歌重发；已重试过/本地歌/未开换源返回 false */
+  private async trySimilarOnlyFallback(musicItem: MusicItem, revision: number,
+    onlySimilar: boolean): Promise<boolean> {
+    if (revision !== this.playRevision || onlySimilar) {
+      return false;
+    }
+    if (!appConfig.getTryChangeSourceWhenPlayFail() || TrackPlayer.isLocalPlaybackItem(musicItem)) {
+      return false;
+    }
+    MediaCache.invalidateSourceCache(musicItem);
+    await this.play(musicItem, false, true);
+    return true;
+  }
+
+  /** 本地/已下载播放条目：播放失败不换相似歌（会绕过流量闸联网） */
+  private static isLocalPlaybackItem(musicItem: MusicItem): boolean {
+    const localPath = MediaUtils.getLocalPath(musicItem);
+    return musicItem.platform === LOCAL_PLUGIN_PLATFORM ||
+      localMusicSheet.isLocalMusic(musicItem) !== null ||
+      downloadedSheet.isLocalMusic(musicItem) !== null ||
+      (localPath !== null && localPath.length > 0);
   }
 
   /** 播放失败时搜索相似歌曲换源（分档匹配见 SimilarMatch，命中第 0 档即提前结束） */

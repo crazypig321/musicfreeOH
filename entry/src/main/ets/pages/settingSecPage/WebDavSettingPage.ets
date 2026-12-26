@@ -4,6 +4,7 @@ import { appConfig, ConfigKeys } from '../../core/AppConfig';
 import { BarScrollHelper, IsApiVersion_24 } from '../../utils/BarScrollHelper';
 import { WebDav, WebDavBackupEntry } from '../../core/WebDav';
 import { Backup } from '../../core/Backup';
+import { SheetResumeResult } from '../../core/MusicSheet';
 import { ResumeMode } from '../../common/Consts';
 import { DialogManager } from '../../utils/DialogUtils';
 import { showUiToast } from '../../utils/UiUtils';
@@ -153,6 +154,15 @@ export struct WebDavSettingPage {
     });
   }
 
+  /** 恢复成功提示：按合并 / 新建歌单数量给出摘要 */
+  static restoreSummary(result: SheetResumeResult): string {
+    if (result.merged === 0 && result.created === 0) {
+      return '恢复成功';
+    }
+    return '恢复成功：合并 ' + result.merged.toString() + ' 个歌单，新建 ' +
+      result.created.toString() + ' 个歌单';
+  }
+
   /** 拉取选中的备份文件并恢复（歌单合并，插件同源且本地版本更高则跳过） */
   private restoreFrom(fileName: string): void {
     this.working = true;
@@ -168,9 +178,9 @@ export struct WebDavSettingPage {
         this.showToast('恢复失败，请检查地址与账号');
         return;
       }
-      Backup.resume(result.data, ResumeMode.Append).then((): void => {
+      Backup.resume(result.data, ResumeMode.Append).then((restored: SheetResumeResult): void => {
         this.working = false;
-        this.showToast('恢复成功');
+        this.showToast(WebDavSettingPage.restoreSummary(restored));
       }).catch((e: Object): void => {
         this.working = false;
         this.showToast('恢复失败：' + (e instanceof Error ? e.message : '备份文件格式无效'));

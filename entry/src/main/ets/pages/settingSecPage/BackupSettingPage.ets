@@ -9,6 +9,7 @@ import { BarScrollHelper, IsApiVersion_24 } from '../../utils/BarScrollHelper';
 import { NavPathUtils } from '../../utils/NavPathUtils';
 import { ROUTE_WEBDAV_SETTING } from '../../common/model/NavModels';
 import { Backup } from '../../core/Backup';
+import { SheetResumeResult } from '../../core/MusicSheet';
 import { ResumeMode } from '../../common/Consts';
 import { showUiToast } from '../../utils/UiUtils';
 import { appConfig } from '../../core/AppConfig';
@@ -117,6 +118,15 @@ export struct BackupSettingPage {
     return text;
   }
 
+  /** 恢复成功提示：按合并 / 新建歌单数量给出摘要 */
+  static restoreSummary(result: SheetResumeResult): string {
+    if (result.merged === 0 && result.created === 0) {
+      return '恢复成功';
+    }
+    return '恢复成功：合并 ' + result.merged.toString() + ' 个歌单，新建 ' +
+      result.created.toString() + ' 个歌单';
+  }
+
   /** 恢复：选择本地备份文件并合并恢复 */
   private doRestore(): void {
     this.pickJsonFile((uri: string): void => {
@@ -132,8 +142,8 @@ export struct BackupSettingPage {
       return;
     }
     this.showToast('正在恢复…');
-    Backup.resume(text, ResumeMode.Append).then((): void => {
-      this.showToast('恢复成功');
+    Backup.resume(text, ResumeMode.Append).then((result: SheetResumeResult): void => {
+      this.showToast(BackupSettingPage.restoreSummary(result));
     }).catch((e: Object): void => {
       this.showToast('恢复失败：' + (e instanceof Error ? e.message : '备份文件格式无效'));
     });
