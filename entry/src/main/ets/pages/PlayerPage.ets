@@ -513,9 +513,9 @@ export struct PlayerPage {
     for (const p of plugins) {
       names.push(p.name);
     }
-    DialogManager.SelectLyricSource(current, names, (pluginName: string): void => {
+    DialogManager.SelectLyricSource(current, names, (pluginName: string, title: string, artist: string): void => {
       this.showToast('正在搜索歌词…');
-      LyricSearch.searchLyric(current, pluginName).then((lyric: LyricSource | null): void => {
+      LyricSearch.searchLyric(current, pluginName, title, artist).then((lyric: LyricSource | null): void => {
         if (lyric !== null && !lyric.isEmpty()) {
           lyricManager.reloadLyric();
           this.showToast('歌词已更新');

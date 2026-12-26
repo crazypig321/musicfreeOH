@@ -3,6 +3,7 @@ import { pluginManager } from "../plugin/PluginManager";
 import { ButtonOptions } from "@kit.ArkUI";
 import { MusicItem } from "../common/model/MediaTypes";
 import { WebDavBackupEntry } from "../core/WebDav";
+import { LyricSearch } from "./LyricSearch";
 
 
 /** 插件用户变量字段（弹窗内编辑） */
@@ -108,8 +109,12 @@ export class DialogManager {
   public static lyricSourceOptions: Array<string> = [];
   /** 「选择歌词音源」选中下标（打开前赋初值，弹窗内 Select 更新） */
   public static lyricSourceIndex: number = 0;
-  /** 「选择歌词音源」确认回调（pluginName 为选中的插件名，弹窗关闭后自动清空） */
-  public static lyricSourceConfirm: ((pluginName: string) => void) | null = null;
+  /** 「选择歌词音源」搜索歌名（打开前用当前歌曲歌名赋初值，弹窗内可修改） */
+  public static lyricSourceTitle: string = '';
+  /** 「选择歌词音源」搜索歌手（打开前用当前歌曲歌手赋初值，弹窗内可修改） */
+  public static lyricSourceArtist: string = '';
+  /** 「选择歌词音源」确认回调（pluginName 为选中的插件名，title/artist 为弹窗内可编辑的歌名与歌手，弹窗关闭后自动清空） */
+  public static lyricSourceConfirm: ((pluginName: string, title: string, artist: string) => void) | null = null;
   /** 「选择备份文件」远端备份条目（打开前由调用方赋值） */
   public static webdavBackupEntries: Array<WebDavBackupEntry> = [];
   /** 「选择备份文件」选中下标（打开前赋初值，弹窗内点击条目更新） */
@@ -222,13 +227,16 @@ export class DialogManager {
     DialogManager.OpenDialog('选择封面');
   }
 
-  /** 选择歌词音源弹窗：item 目标歌曲，pluginNames 候选插件名（首项通常为「自动」，默认选中），
-   *  onConfirm(pluginName) 点击「搜索」后才执行（取消/关闭不触发） */
+  /** 选择歌词音源弹窗：item 目标歌曲（歌名/歌手自动填入，可手动修改），pluginNames 候选插件名
+   *  （首项通常为「自动」，默认选中），onConfirm(pluginName, title, artist) 点击「搜索」后才执行（取消/关闭不触发） */
   public static SelectLyricSource(item: MusicItem, pluginNames: Array<string>,
-    onConfirm: (pluginName: string) => void): void {
+    onConfirm: (pluginName: string, title: string, artist: string) => void): void {
     DialogManager.lyricSourceItem = item;
     DialogManager.lyricSourceOptions = pluginNames;
     DialogManager.lyricSourceIndex = 0;
+    const saved = LyricSearch.savedOverride(item);
+    DialogManager.lyricSourceTitle = saved !== null ? saved.title : item.title;
+    DialogManager.lyricSourceArtist = saved !== null ? saved.artist : item.artist;
     DialogManager.lyricSourceConfirm = onConfirm;
     DialogManager.OpenDialog('选择歌词音源');
   }
@@ -791,13 +799,24 @@ export class DialogManager {
           DialogManager.coverPickConfirm(DialogManager.coverPickIndex);
         }
         break;
-      case '选择歌词音源':
+      case '选择歌词音源': {
+        const title = DialogManager.lyricSourceTitle.trim();
+        const artist = DialogManager.lyricSourceArtist.trim();
+        if (title.length === 0) {
+          DialogManager.Toast('请输入歌名');
+          break;
+        }
+        if (DialogManager.lyricSourceItem !== null) {
+          LyricSearch.saveOverride(DialogManager.lyricSourceItem, title, artist);
+        }
         if (DialogManager.lyricSourceOptions.length > 0 && DialogManager.lyricSourceConfirm !== null) {
           const idx = DialogManager.lyricSourceIndex;
           DialogManager.lyricSourceConfirm(
-            idx >= 0 && idx < DialogManager.lyricSourceOptions.length ? DialogManager.lyricSourceOptions[idx] : '');
+            idx >= 0 && idx < DialogManager.lyricSourceOptions.length ? DialogManager.lyricSourceOptions[idx] : '',
+            title, artist);
         }
         break;
+      }
       case '选择备份文件': {
         const idx = DialogManager.webdavBackupIndex;
         const entries = DialogManager.webdavBackupEntries;
@@ -926,6 +945,8 @@ export class DialogManager {
       DialogManager.lyricSourceItem = null;
       DialogManager.lyricSourceOptions = [];
       DialogManager.lyricSourceIndex = 0;
+      DialogManager.lyricSourceTitle = '';
+      DialogManager.lyricSourceArtist = '';
       DialogManager.lyricSourceConfirm = null;
     }
     // 选择备份文件同理（取消或关闭弹窗不触发确认回调）

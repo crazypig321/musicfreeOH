@@ -549,9 +549,9 @@ export struct MusicOptionsSheet {
     for (const p of plugins) {
       names.push(p.name);
     }
-    DialogManager.SelectLyricSource(target, names, (pluginName: string): void => {
+    DialogManager.SelectLyricSource(target, names, (pluginName: string, title: string, artist: string): void => {
       this.showToast('正在搜索歌词...');
-      LyricSearch.searchLyric(target, pluginName).then((lyric: LyricSource | null): void => {
+      LyricSearch.searchLyric(target, pluginName, title, artist).then((lyric: LyricSource | null): void => {
         if (lyric !== null && !lyric.isEmpty()) {
           if (trackPlayer.isCurrentMusic(target)) {
             lyricManager.reloadLyric();
